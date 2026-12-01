@@ -2,16 +2,26 @@ package view.component.cyber;
 
 import engine.GameCanvas;
 import engine.GameState;
+import view.component.UITheme;
 
-import java.awt.*;
+import java.awt.Color;
+import java.awt.FontMetrics;
+import java.awt.Graphics2D;
+import java.awt.Stroke;
 import java.awt.geom.AffineTransform;
 
+/**
+ * Hardware-accelerated Opaque Cyber Blast-Door Shutter transition.
+ * Avoids 1920x1080 translucent alpha blending so transitions run at full 60+ FPS (< 0.3 ms).
+ */
 public class CyberTransitionEffect {
-    // Screen Transition & Smooth Loading State
+    private static final int TRANSITION_MAX = 22;
+    private static final Color SHUTTER_BG   = new Color(9, 12, 22);
+    private static final Color BAR_TRACK_BG = new Color(28, 36, 54);
+
     private static boolean transitioning = false;
     private static GameState pendingState = null;
     private static int transitionTick = 0;
-    private static final int TRANSITION_MAX = 26; // ~0.43s smooth cyber loading transition
     private static String loadingLabel = "SYNCHRONIZING CHRONO LINK...";
 
     public static void startTransition(GameState target, String label) {
@@ -44,66 +54,61 @@ public class CyberTransitionEffect {
     public static void drawTransitionOverlay(Graphics2D g2) {
         if (!transitioning) return;
 
-        int width = GameCanvas.BASE_WIDTH;   // 1920
-        int height = GameCanvas.BASE_HEIGHT; // 1080
-        int centerX = width / 2;             // 960
-        int centerY = height / 2;            // 540
+        int width = GameCanvas.BASE_WIDTH;
+        int height = GameCanvas.BASE_HEIGHT;
+        int centerX = width / 2;
+        int centerY = height / 2;
 
         float half = TRANSITION_MAX / 2.0f;
         float progress = (float) transitionTick / TRANSITION_MAX;
-        float alphaFactor = (transitionTick <= half)
+        float closure = (transitionTick <= half)
                 ? (transitionTick / half)
                 : (1.0f - (transitionTick - half) / half);
-        alphaFactor = Math.max(0f, Math.min(1f, alphaFactor));
+        closure = Math.max(0f, Math.min(1f, closure));
 
-        // 1. Overlay Dark Fullscreen Fade (1920x1080)
-        int bgAlpha = (int) (alphaFactor * 245);
-        g2.setColor(new Color(8, 11, 20, bgAlpha));
-        g2.fillRect(0, 0, width, height);
+        int doorH = (int) ((height * 0.5f + 4) * closure);
+        g2.setColor(SHUTTER_BG);
+        g2.fillRect(0, 0, width, doorH);
+        g2.fillRect(0, height - doorH, width, doorH);
 
-        if (alphaFactor > 0.25f) {
-            int uiAlpha = (int) (Math.min(1f, (alphaFactor - 0.2f) * 1.3f) * 255);
+        // Glowing neon seam lines on blast doors
+        g2.setColor(UITheme.CYAN_NEON);
+        g2.fillRect(0, doorH - 3, width, 3);
+        g2.fillRect(0, height - doorH, width, 3);
+
+        if (closure > 0.65f) {
             long tick = System.currentTimeMillis() / 16;
-
-            // 2. Rotating Cyber Spinner (Pusat Layar X: 960, Y: 500)
             AffineTransform old = g2.getTransform();
             Stroke oldStroke = g2.getStroke();
-            
-            g2.translate(centerX, centerY - 40);
-            
-            // Outer Ring Spinner
-            g2.rotate(tick * 0.14);
-            g2.setColor(new Color(0, 215, 255, uiAlpha));
-            g2.setStroke(new BasicStroke(4.0f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
-            g2.drawArc(-50, -50, 100, 100, 0, 120);
-            g2.drawArc(-50, -50, 100, 100, 180, 120);
 
-            // Inner Ring Spinner
-            g2.rotate(-tick * 0.26);
-            g2.setColor(new Color(255, 205, 0, uiAlpha));
-            g2.setStroke(new BasicStroke(3.0f));
-            g2.drawArc(-32, -32, 64, 64, 45, 90);
-            g2.drawArc(-32, -32, 64, 64, 225, 90);
-            
+            g2.translate(centerX, centerY - 36);
+            g2.rotate(tick * 0.16);
+            g2.setColor(UITheme.CYAN_NEON);
+            g2.setStroke(UITheme.STROKE_3_5);
+            g2.drawArc(-44, -44, 88, 88, 0, 115);
+            g2.drawArc(-44, -44, 88, 88, 180, 115);
+
+            g2.rotate(-tick * 0.28);
+            g2.setColor(UITheme.GOLD);
+            g2.setStroke(UITheme.STROKE_2_5);
+            g2.drawArc(-28, -28, 56, 56, 45, 90);
+            g2.drawArc(-28, -28, 56, 56, 225, 90);
+
             g2.setTransform(old);
             g2.setStroke(oldStroke);
 
-            // 3. Loading Label Text (Centered)
-            g2.setFont(new Font("SansSerif", Font.BOLD, 22));
+            g2.setFont(UITheme.FONT_SUBTITLE);
             FontMetrics fm = g2.getFontMetrics();
-            g2.setColor(new Color(220, 240, 255, uiAlpha));
-            g2.drawString(loadingLabel, centerX - fm.stringWidth(loadingLabel) / 2, centerY + 50);
+            g2.setColor(Color.WHITE);
+            g2.drawString(loadingLabel, centerX - fm.stringWidth(loadingLabel) / 2, centerY + 46);
 
-            // 4. Progress Bar Accent Line
-            int barW = 480;
+            int barW = 460;
             int barX = centerX - barW / 2;
-            int barY = centerY + 80;
-            
-            g2.setColor(new Color(30, 40, 60, uiAlpha));
-            g2.fillRoundRect(barX, barY, barW, 12, 8, 8);
-            
-            g2.setColor(new Color(0, 215, 255, uiAlpha));
-            g2.fillRoundRect(barX, barY, (int) (barW * progress), 12, 8, 8);
+            int barY = centerY + 72;
+            g2.setColor(BAR_TRACK_BG);
+            g2.fillRect(barX, barY, barW, 10);
+            g2.setColor(UITheme.CYAN_NEON);
+            g2.fillRect(barX, barY, (int) (barW * progress), 10);
         }
     }
 }

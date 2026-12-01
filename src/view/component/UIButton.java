@@ -2,15 +2,25 @@ package view.component;
 
 import view.component.cyber.CyberButtonRenderer;
 
-import java.awt.*;
+import java.awt.Color;
+import java.awt.Graphics2D;
+import java.awt.Point;
 
 public class UIButton {
-    private int x, y, width, height;
+    private static final int RAMP_STEPS = 16;
+
+    private final int x;
+    private final int y;
+    private final int width;
+    private final int height;
     private String text;
     private boolean hovered;
     private float hoverAnim = 0.0f;
-    private Color baseColor;
-    private Color hoverColor;
+
+    // Pre-computed opaque color ramps (zero Color or GradientPaint allocation in render loop!)
+    private final Color[] bodyRamp = new Color[RAMP_STEPS + 1];
+    private final Color[] topGlossRamp = new Color[RAMP_STEPS + 1];
+    private final Color[] bottomShadeRamp = new Color[RAMP_STEPS + 1];
 
     public UIButton(int x, int y, int width, int height, String text, Color baseColor, Color hoverColor) {
         this.x = x;
@@ -18,9 +28,21 @@ public class UIButton {
         this.width = width;
         this.height = height;
         this.text = text;
-        this.baseColor = baseColor;
-        this.hoverColor = hoverColor;
         this.hovered = false;
+
+        for (int i = 0; i <= RAMP_STEPS; i++) {
+            float t = (float) i / RAMP_STEPS;
+            int r = clamp((int) (baseColor.getRed() + (hoverColor.getRed() - baseColor.getRed()) * t));
+            int g = clamp((int) (baseColor.getGreen() + (hoverColor.getGreen() - baseColor.getGreen()) * t));
+            int b = clamp((int) (baseColor.getBlue() + (hoverColor.getBlue() - baseColor.getBlue()) * t));
+            bodyRamp[i] = new Color(r, g, b);
+            topGlossRamp[i] = new Color(clamp(r + 26), clamp(g + 26), clamp(b + 26));
+            bottomShadeRamp[i] = new Color(clamp(r - 28), clamp(g - 28), clamp(b - 28));
+        }
+    }
+
+    private static int clamp(int v) {
+        return Math.max(0, Math.min(255, v));
     }
 
     public boolean contains(Point p) {
@@ -30,9 +52,9 @@ public class UIButton {
     public void checkHover(Point mousePos) {
         this.hovered = contains(mousePos);
         if (hovered) {
-            hoverAnim = Math.min(1.0f, hoverAnim + 0.16f);
+            hoverAnim = Math.min(1.0f, hoverAnim + 0.20f);
         } else {
-            hoverAnim = Math.max(0.0f, hoverAnim - 0.14f);
+            hoverAnim = Math.max(0.0f, hoverAnim - 0.18f);
         }
     }
 
@@ -41,8 +63,15 @@ public class UIButton {
     }
 
     public void draw(Graphics2D g2) {
-        CyberButtonRenderer.drawCyberButton(g2, x, y, width, height, text, baseColor, hoverColor, hoverAnim);
+        int idx = Math.max(0, Math.min(RAMP_STEPS, Math.round(hoverAnim * RAMP_STEPS)));
+        CyberButtonRenderer.drawCyberButton(
+                g2, x, y, width, height, text, hoverAnim,
+                bodyRamp[idx], topGlossRamp[idx], bottomShadeRamp[idx]);
     }
 
     public String getText() { return text; }
+    public int getX() { return x; }
+    public int getY() { return y; }
+    public int getWidth() { return width; }
+    public int getHeight() { return height; }
 }
