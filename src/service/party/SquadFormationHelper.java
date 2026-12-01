@@ -1,7 +1,6 @@
 package service.party;
 
-import model.characters.Attacker;
-import model.characters.Character;
+import model.characters.Hero;
 import service.PartyManager;
 
 import java.util.List;
@@ -9,25 +8,27 @@ import java.util.List;
 public class SquadFormationHelper {
 
     /**
-     * slotIndex 0..4 = Active Party (Khusus Attacker/DPS)
-     * slotIndex 5..9 = Inactive Party (Khusus Defender/Healer/Support)
+     * slotIndex 0..4 = Active Party (Vanguard / Attacker)
+     * slotIndex 5..9 = Inactive Party (Off-Field Defender / Healer / Support)
      */
-    public static void replaceMember(List<Character> activeParty, List<Character> inactiveParty,
-                                     int slotIndex, Character newHero) {
+    public static void replaceMember(List<Hero> activeParty, List<Hero> inactiveParty,
+                                     int slotIndex, Hero newHero) {
         if (newHero == null || activeParty.contains(newHero) || inactiveParty.contains(newHero)) return;
 
-        if (newHero instanceof Attacker) {
-            int targetIdx = (slotIndex >= 0 && slotIndex < PartyManager.MAX_PARTY_SIZE) ? slotIndex : activeParty.size();
+        if (newHero.isVanguardEligible()) {
+            int targetIdx = (slotIndex >= 0 && slotIndex < PartyManager.MAX_PARTY_SIZE)
+                    ? slotIndex : activeParty.size();
             if (targetIdx < activeParty.size()) {
-                Character old = activeParty.get(targetIdx);
-                newHero.x = old.x;
-                newHero.y = old.y;
+                Hero old = activeParty.get(targetIdx);
+                newHero.setX(old.getX());
+                newHero.setY(old.getY());
                 activeParty.set(targetIdx, newHero);
             } else if (activeParty.size() < PartyManager.MAX_PARTY_SIZE) {
                 activeParty.add(newHero);
             }
         } else {
-            int inactSlot = (slotIndex >= 5 && slotIndex < 10) ? (slotIndex - 5) : inactiveParty.size();
+            int inactSlot = (slotIndex >= 5 && slotIndex < 10)
+                    ? (slotIndex - 5) : inactiveParty.size();
             if (inactSlot < inactiveParty.size()) {
                 inactiveParty.set(inactSlot, newHero);
             } else if (inactiveParty.size() < PartyManager.MAX_INACTIVE_SIZE) {
@@ -36,15 +37,15 @@ public class SquadFormationHelper {
         }
     }
 
-    public static void transferPositionAndBuffs(Character fromHero, Character toHero) {
+    public static void transferPositionAndBuffs(Hero fromHero, Hero toHero) {
         if (fromHero == null || toHero == null) return;
-        toHero.x = fromHero.x;
-        toHero.y = fromHero.y;
-        if (fromHero.bonusDefTimer > 0) {
-            toHero.applyDefBuff(fromHero.bonusDefAmount, fromHero.bonusDefTimer);
+        toHero.setX(fromHero.getX());
+        toHero.setY(fromHero.getY());
+        if (fromHero.getBonusDefTimer() > 0) {
+            toHero.applyDefBuff(fromHero.getBonusDefAmount(), fromHero.getBonusDefTimer());
         }
-        if (fromHero.bonusAtkTimer > 0) {
-            toHero.applyAtkBuff(fromHero.bonusAtkAmount, fromHero.bonusAtkTimer);
+        if (fromHero.getBonusAtkTimer() > 0) {
+            toHero.applyAtkBuff(fromHero.getBonusAtkAmount(), fromHero.getBonusAtkTimer());
         }
     }
 }
