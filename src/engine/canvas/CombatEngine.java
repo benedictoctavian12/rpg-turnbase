@@ -4,81 +4,83 @@ import engine.GameCanvas;
 import engine.GameState;
 import engine.InputHandler;
 import engine.canvas.combat.EnemyCombatProcessor;
-import model.characters.Character;
+import model.characters.Hero;
 import model.npc.Enemy;
 import service.PartyManager;
 import service.PlayerProfile;
 import service.StageManager;
 import view.component.CyberUIEffects;
 import view.component.DamageText;
+import view.component.UITheme;
 import view.component.VFXEffect;
 
 import java.awt.Color;
+import java.util.ArrayList;
+import java.util.Iterator;
 import java.util.List;
-import java.util.concurrent.CopyOnWriteArrayList;
 
 public class CombatEngine {
-    public int victoryGems = 0, victoryCredits = 0;
-    public List<DamageText> damageTexts = new CopyOnWriteArrayList<>();
-    public List<VFXEffect> vfxList = new CopyOnWriteArrayList<>();
-    private SupportResonanceEngine resonance = new SupportResonanceEngine();
+    public int victoryGems = 0;
+    public int victoryCredits = 0;
+    public final List<DamageText> damageTexts = new ArrayList<>(64);
+    public final List<VFXEffect> vfxList = new ArrayList<>(32);
+    private final SupportResonanceEngine resonance = new SupportResonanceEngine();
 
     public GameState updateCombat(PartyManager party, StageManager stage, PlayerProfile profile,
                                   InputHandler input, List<Enemy> enemies, Runnable onRespawnCreeps) {
         party.tickAllCooldowns();
 
-        // Switch Active DPS Hero dengan tombol angka [1] - [5]
+        // Switch Active DPS Hero with keys [1] - [5]
         if (input.selectedHeroSlot >= 0) {
             int oldIdx = party.getActiveIndex();
             party.switchHero(input.selectedHeroSlot);
             if (party.getActiveIndex() != oldIdx) {
-                Character switched = party.getActiveHero();
+                Hero switched = party.getActiveHero();
                 if (switched != null) {
-                    vfxList.add(new VFXEffect(switched.x, switched.y, 60, new Color(0, 215, 255)));
-                    damageTexts.add(new DamageText(switched.x - 20, switched.y - 35, "TAG IN: " + switched.getName(), new Color(0, 230, 255)));
+                    vfxList.add(new VFXEffect(switched.getX(), switched.getY(), 60, UITheme.CYAN_ACCENT));
+                    damageTexts.add(new DamageText(switched.getX() - 20, switched.getY() - 35,
+                            "TAG IN: " + switched.getName(), UITheme.CYAN_NEON));
                 }
             }
             input.selectedHeroSlot = -1;
         }
 
-        Character hero = party.getActiveHero();
+        Hero hero = party.getActiveHero();
         if (hero == null || party.isAllPartyDead()) return GameState.GAME_OVER;
 
         resonance.updateResonance(party, hero, vfxList, damageTexts);
-        
-        // Input Movement WASD
-        hero.vx = (input.left ? -hero.speed : 0) + (input.right ? hero.speed : 0);
-        hero.vy = (input.up ? -hero.speed : 0) + (input.down ? hero.speed : 0);
+
+        // Movement WASD
+        float speed = hero.getSpeed();
+        hero.setVx((input.left ? -speed : 0f) + (input.right ? speed : 0f));
+        hero.setVy((input.up ? -speed : 0f) + (input.down ? speed : 0f));
         hero.updatePhysics();
 
-        // Clamping posisi player di arena 1920x1080 (menghindari HUD Atas & Bawah)
-        hero.x = Math.max(80, Math.min(GameCanvas.BASE_WIDTH - 80, hero.x));
-        hero.y = Math.max(220, Math.min(GameCanvas.BASE_HEIGHT - 220, hero.y));
-
         // Cast Skill [Q]
-        if (input.skillCast && hero.skillCdCurrent == 0) {
-            vfxList.add(new VFXEffect(hero.x, hero.y, 85, Color.CYAN));
+        if (input.skillCast && hero.getSkillCdCurrent() == 0) {
+            vfxList.add(new VFXEffect(hero.getX(), hero.getY(), 85, Color.CYAN));
             hero.castSkill(enemies);
-            damageTexts.add(new DamageText(hero.x - 20, hero.y - 30, hero.getSubRole().toUpperCase() + " SKILL!", Color.CYAN));
+            damageTexts.add(new DamageText(hero.getX() - 20, hero.getY() - 30,
+                    hero.getSubRole().toUpperCase() + " SKILL!", Color.CYAN));
             CyberUIEffects.triggerShake(6, 3.5f);
             input.skillCast = false;
         }
-        
+
         // Cast Ultimate [R]
-        if (input.ultCast && hero.ultCdCurrent == 0) {
-            vfxList.add(new VFXEffect(hero.x, hero.y, 165, Color.YELLOW));
+        if (input.ultCast && hero.getUltCdCurrent() == 0) {
+            vfxList.add(new VFXEffect(hero.getX(), hero.getY(), 165, Color.YELLOW));
             hero.castUltimate(enemies);
-            damageTexts.add(new DamageText(hero.x - 30, hero.y - 45, "ULTIMATE BURST!", Color.YELLOW));
+            damageTexts.add(new DamageText(hero.getX() - 30, hero.getY() - 45, "ULTIMATE BURST!", Color.YELLOW));
             CyberUIEffects.triggerShake(16, 8.0f);
             input.ultCast = false;
         }
 
-        // Panggil Boss Stage dengan tombol [B] (Spawn di Titik Pusat Arena 960, 480)
+        // Summon Stage Boss [B]
         if (input.bossChallengeKey && stage.canChallengeBoss(party.getActiveParty()) && !stage.isBossActive()) {
             enemies.clear();
-            float bossSpawnX = GameCanvas.BASE_WIDTH / 2.0f;  // 960
-            float bossSpawnY = GameCanvas.BASE_HEIGHT / 2.0f - 60; // 480 (Sedikit di atas pusat)
-            
+            float bossSpawnX = GameCanvas.BASE_WIDTH / 2.0f;
+            float bossSpawnY = GameCanvas.BASE_HEIGHT / 2.0f - 60f;
+
             enemies.add(new Enemy(bossSpawnX, bossSpawnY, true, stage.getCurrentStage()));
             stage.startBossBattle();
             vfxList.add(new VFXEffect(bossSpawnX, bossSpawnY, 220, Color.RED));
@@ -86,13 +88,27 @@ public class CombatEngine {
             input.bossChallengeKey = false;
         }
 
-        GameState result = EnemyCombatProcessor.processEnemies(this, hero, stage, profile, enemies);
+        GameState result = EnemyCombatProcessor.processEnemies(this, hero, party, stage, profile, enemies);
         if (result != GameState.BATTLE) return result;
 
-        damageTexts.removeIf(dt -> { dt.update(); return dt.isExpired(); });
-        vfxList.removeIf(vfx -> { vfx.update(); return vfx.isExpired(); });
-        if (enemies.isEmpty() && !stage.isBossActive()) onRespawnCreeps.run();
-        
+        // Efficient in-place Iterator cleanup without per-frame list allocations
+        Iterator<DamageText> dtIt = damageTexts.iterator();
+        while (dtIt.hasNext()) {
+            DamageText dt = dtIt.next();
+            dt.update();
+            if (dt.isExpired()) dtIt.remove();
+        }
+
+        Iterator<VFXEffect> vfxIt = vfxList.iterator();
+        while (vfxIt.hasNext()) {
+            VFXEffect vfx = vfxIt.next();
+            vfx.update();
+            if (vfx.isExpired()) vfxIt.remove();
+        }
+
+        if (enemies.isEmpty() && !stage.isBossActive()) {
+            onRespawnCreeps.run();
+        }
         return GameState.BATTLE;
     }
 }

@@ -1,5 +1,6 @@
 package engine;
 
+import java.awt.Component;
 import java.awt.Point;
 import java.awt.event.KeyAdapter;
 import java.awt.event.KeyEvent;
@@ -7,28 +8,52 @@ import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
 
 public class InputHandler extends KeyAdapter {
-    // Keyboard State
-    public boolean up, down, left, right;
-    public boolean skillCast, ultCast, bossChallengeKey;
-    public int selectedHeroSlot = -1;
-    public boolean escPressed = false;
+    private static final int MAX_SEARCH_LENGTH = 26;
 
-    // Mouse State untuk UI Menu
-    public Point mousePosition = new Point(0, 0);
-    public boolean mouseClicked = false;
+    // Movement & Battle Action State
+    public volatile boolean up, down, left, right;
+    public volatile boolean skillCast, ultCast, bossChallengeKey;
+    public volatile int selectedHeroSlot = -1;
+    public volatile boolean escPressed = false;
 
-    // Mouse Listener terpisah untuk dipasang ke GameCanvas
+    // FPS & Frame-Time Overlay Toggle [F3] (enabled by default for easy verification)
+    private volatile boolean showFpsOverlay = true;
+
+    // Reusable Mouse State (avoids Point allocation on mouse events)
+    private final Point mousePosition = new Point(0, 0);
+    public volatile boolean mouseClicked = false;
+
+    // Interactive Search Bar Text Input State (thread-safe between EDT and GameLoop)
+    private boolean textInputActive = false;
+    private final StringBuilder textBuffer = new StringBuilder(32);
+    private boolean textChanged = false;
+
     public MouseAdapter getMouseListener() {
         return new MouseAdapter() {
             @Override
             public void mouseMoved(MouseEvent e) {
-                mousePosition = e.getPoint();
+                synchronized (mousePosition) {
+                    mousePosition.setLocation(e.getX(), e.getY());
+                }
+            }
+
+            @Override
+            public void mouseDragged(MouseEvent e) {
+                synchronized (mousePosition) {
+                    mousePosition.setLocation(e.getX(), e.getY());
+                }
             }
 
             @Override
             public void mousePressed(MouseEvent e) {
+                Component src = e.getComponent();
+                if (src != null && !src.hasFocus()) {
+                    src.requestFocusInWindow();
+                }
+                synchronized (mousePosition) {
+                    mousePosition.setLocation(e.getX(), e.getY());
+                }
                 mouseClicked = true;
-                mousePosition = e.getPoint();
             }
 
             @Override
@@ -38,9 +63,88 @@ public class InputHandler extends KeyAdapter {
         };
     }
 
+    public void copyMousePosition(Point target) {
+        synchronized (mousePosition) {
+            target.setLocation(mousePosition.x, mousePosition.y);
+        }
+    }
+
+    public boolean isShowFpsOverlay() {
+        return showFpsOverlay;
+    }
+
+    public synchronized boolean isTextInputActive() {
+        return textInputActive;
+    }
+
+    public synchronized void setTextInputActive(boolean active) {
+        this.textInputActive = active;
+        if (active) {
+            clearMovementKeys();
+        }
+    }
+
+    public synchronized String getTextInput() {
+        return textBuffer.toString();
+    }
+
+    public synchronized void clearTextInput() {
+        if (textBuffer.length() > 0) {
+            textBuffer.setLength(0);
+            textChanged = true;
+        }
+    }
+
+    public synchronized boolean consumeTextChanged() {
+        if (!textChanged) return false;
+        textChanged = false;
+        return true;
+    }
+
+    private void clearMovementKeys() {
+        up = false;
+        down = false;
+        left = false;
+        right = false;
+        skillCast = false;
+        ultCast = false;
+        bossChallengeKey = false;
+    }
+
+    @Override
+    public void keyTyped(KeyEvent e) {
+        synchronized (this) {
+            if (!textInputActive) return;
+            char ch = e.getKeyChar();
+            if (ch >= 32 && ch != 127 && ch != ';' && textBuffer.length() < MAX_SEARCH_LENGTH) {
+                textBuffer.append(ch);
+                textChanged = true;
+            }
+        }
+    }
+
     @Override
     public void keyPressed(KeyEvent e) {
         int code = e.getKeyCode();
+        if (code == KeyEvent.VK_F3) {
+            showFpsOverlay = !showFpsOverlay;
+            return;
+        }
+
+        synchronized (this) {
+            if (textInputActive) {
+                if (code == KeyEvent.VK_BACK_SPACE || code == KeyEvent.VK_DELETE) {
+                    if (textBuffer.length() > 0) {
+                        textBuffer.deleteCharAt(textBuffer.length() - 1);
+                        textChanged = true;
+                    }
+                } else if (code == KeyEvent.VK_ENTER || code == KeyEvent.VK_ESCAPE) {
+                    textInputActive = false;
+                }
+                return;
+            }
+        }
+
         if (code == KeyEvent.VK_W) up = true;
         if (code == KeyEvent.VK_S) down = true;
         if (code == KeyEvent.VK_A) left = true;
