@@ -5,34 +5,47 @@ import model.npc.Enemy;
 import view.component.DamageText;
 import view.component.VFXEffect;
 
-import java.awt.Graphics2D;
 import java.util.List;
 
-public class Defender extends Character {
+public final class Defender extends Hero {
     public Defender(String id, String name, String rarity, String subRole, int maxHp, int attack, int defense) {
         super(id, name, rarity, subRole, maxHp, attack, defense);
-        this.skillCdMax = "Paladin Aegis".equals(subRole) ? 210 : 180;
-    }
-
-    public void triggerResonance(Character vanguard, List<VFXEffect> vfx, List<DamageText> texts) {
-        this.skillCdCurrent = this.skillCdMax;
-        DefenderSkillExecutor.executeResonance(this, vanguard, vfx, texts);
+        setSkillCdMax("Paladin Aegis".equals(subRole) ? 210 : 180);
     }
 
     @Override
-    public void castSkill(List<Enemy> enemies) {}
-
-    @Override
-    public void castUltimate(List<Enemy> enemies) {}
-
-    @Override
-    public void draw(Graphics2D g2) {
-        view.component.SpriteRenderer.drawCharacter(g2, this, x, y, 1.0f);
+    public boolean tryTriggerResonance(Hero vanguard, List<VFXEffect> vfxList, List<DamageText> damageTexts) {
+        if (vanguard == null || !vanguard.isAlive() || getSkillCdCurrent() > 0) return false;
+        if (vanguard.getBonusDefTimer() > 0) return false;
+        resetSkillCooldown();
+        DefenderSkillExecutor.executeResonance(this, vanguard, vfxList, damageTexts);
+        return true;
     }
 
     @Override
-    public String getRole() { return "Defender"; }
+    public void castSkill(List<Enemy> enemies) {
+        // Off-field Defender triggers resonance automatically via tryTriggerResonance
+    }
 
     @Override
-    public boolean isVanguardEligible() { return false; }
+    public void castUltimate(List<Enemy> enemies) {
+        // Off-field Defender supports Vanguard passively
+    }
+
+    @Override
+    public String getRole() {
+        return "Defender";
+    }
+
+    @Override
+    public boolean isVanguardEligible() {
+        return false;
+    }
+
+    @Override
+    public String getSkillDescription() {
+        return "Paladin Aegis".equals(getSubRole())
+                ? "Auto-Resonance: Aegis Shield (+50% DEF, 5s)"
+                : "Auto-Resonance: Guardian Barrier (+90% DEF, 4s)";
+    }
 }

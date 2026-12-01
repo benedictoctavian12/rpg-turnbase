@@ -9,45 +9,57 @@ public class AttackerSkillExecutor {
     public static void executeSkill(Attacker hero, List<Enemy> enemies) {
         int atk = hero.getAttack();
         switch (hero.getSubRole()) {
-            case "Blade Dancer":
+            case "Blade Dancer": {
+                int dmg = (int) (atk * 1.6f);
                 for (Enemy en : enemies) {
-                    if (Math.hypot(en.x - hero.x, en.y - hero.y) < 140) en.currentHp -= (int)(atk * 1.6f);
+                    if (hero.distanceTo(en) < 140f) en.takeDamage(dmg);
                 }
                 break;
-            case "Ranger":
+            }
+            case "Ranger": {
                 Enemy target = null;
                 float minD = Float.MAX_VALUE;
                 for (Enemy en : enemies) {
-                    float d = (float) Math.hypot(en.x - hero.x, en.y - hero.y);
-                    if (d < minD) { minD = d; target = en; }
+                    float d = hero.distanceTo(en);
+                    if (d < minD) {
+                        minD = d;
+                        target = en;
+                    }
                 }
-                if (target != null) target.currentHp -= (int)(atk * 3.2f);
+                if (target != null) target.takeDamage((int) (atk * 3.2f));
                 break;
-            case "Berserker":
+            }
+            case "Berserker": {
                 float multi = 1.5f + (1.0f - (float) hero.getCurrentHp() / hero.getMaxHp()) * 2.0f;
+                int dmg = (int) (atk * multi);
                 for (Enemy en : enemies) {
-                    if (Math.hypot(en.x - hero.x, en.y - hero.y) < 100) en.currentHp -= (int)(atk * multi);
+                    if (hero.distanceTo(en) < 100f) en.takeDamage(dmg);
                 }
                 break;
-            case "Spellcaster":
+            }
+            case "Spellcaster": {
+                int dmg = (int) (atk * 1.8f);
                 for (Enemy en : enemies) {
-                    if (Math.hypot(en.x - hero.x, en.y - hero.y) < 220) en.currentHp -= (int)(atk * 1.8f);
+                    if (hero.distanceTo(en) < 220f) en.takeDamage(dmg);
                 }
                 break;
-            case "Artillery":
+            }
+            case "Artillery": {
+                int dmg = (int) (atk * 2.0f);
                 for (Enemy en : enemies) {
-                    if (Math.hypot(en.x - hero.x, en.y - hero.y) < 180) {
-                        en.x += (en.x - hero.x) * 1.2f;
-                        en.y += (en.y - hero.y) * 1.2f;
-                        en.currentHp -= (int)(atk * 2.0f);
+                    if (hero.distanceTo(en) < 180f) {
+                        en.translate((en.getX() - hero.getX()) * 1.2f, (en.getY() - hero.getY()) * 1.2f);
+                        en.takeDamage(dmg);
                     }
                 }
                 break;
-            default:
+            }
+            default: {
                 for (Enemy en : enemies) {
-                    if (Math.hypot(en.x - hero.x, en.y - hero.y) < 120) en.currentHp -= atk;
+                    if (hero.distanceTo(en) < 120f) en.takeDamage(atk);
                 }
                 break;
+            }
         }
     }
 }
