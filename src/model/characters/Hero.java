@@ -3,11 +3,6 @@ package model.characters;
 import model.Combatant;
 import model.characters.skills.SkillAction;
 import model.characters.stats.CharacterCombatHelper;
-import view.component.DamageText;
-import view.component.SpriteRenderer;
-import view.component.VFXEffect;
-
-import java.awt.Graphics2D;
 import java.util.List;
 
 /**
@@ -103,15 +98,10 @@ public abstract class Hero extends Combatant implements SkillAction {
         this.bonusAtkTimer = 0;
     }
 
-    @Override
-    public void draw(Graphics2D g2) {
-        SpriteRenderer.drawHero(g2, this, getX(), getY(), 1.0f);
-    }
-
     /**
      * Polymorphic hook for off-field Resonance support units (Defender, Healer, Support).
      */
-    public boolean tryTriggerResonance(Hero vanguard, List<VFXEffect> vfxList, List<DamageText> damageTexts) {
+    public boolean tryTriggerResonance(Hero vanguard) {
         return false;
     }
 
