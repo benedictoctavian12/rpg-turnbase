@@ -6,7 +6,11 @@
 
 # ⚔️ Cyber-Chrono ARPG Turn-Based Engine
 
-Engine Action RPG 2D berbasis Java murni (Swing & Graphics2D) yang mengintegrasikan sistem pertempuran real-time hibrida: **Vanguard Arena Fighter** dan **Off-Field Support Resonance**. Proyek ini dirancang mengikuti prinsip modularitas Object-Oriented Programming (OOP) yang ketat (seluruh file berukuran di bawah 100 baris kode).
+Game Action RPG Java dengan antarmuka command-line (CLI) dan pertarungan real-time: **Vanguard Arena Fighter** dan **Off-Field Support Resonance**. Pertarungan memakai simulasi 60 tick per detik, kontrol tombol langsung, AI musuh, cooldown, dan arena ASCII yang diperbarui berkala. Data profil tetap menggunakan format save `.save` yang sudah ada.
+
+### Menjalankan
+
+Kompilasi source dengan JDK 11 atau lebih baru, lalu jalankan `App` dari terminal interaktif. Di Windows, kontrol tombol langsung menggunakan PowerShell; di Linux/macOS memakai mode terminal raw. Terminal IDE yang tidak menyediakan input tombol mentah dapat meminta Enter untuk mengirim input.
 
 ---
 
@@ -23,7 +27,7 @@ Untuk memenuhi standar evaluasi teknis, proyek ini mengimplementasikan algoritma
   Digunakan oleh subperan *Ranger* untuk mendeteksi dan mengunci target musuh terdekat dengan kompleksitas waktu $O(N)$ sebelum melepaskan tembakan presisi.
 
 ### 2. Finite State Machine (Manajemen Siklus Permainan)
-Transisi siklus permainan dikelola melalui FSM terpusat via `GameState` (`PROFILE_SELECT`, `TITLE`, `LOBBY`, `GACHA`, `PARTY`, `BATTLE`, `SETTINGS`, `VICTORY`, `GAME_OVER`). FSM menjamin transisi state bersifat deterministik dan mencegah tumpang tindih eksekusi antara pertempuran dan menu antarmuka.
+Alur CLI memisahkan menu profil, hub, gacha, party, settings, dan arena. `GameState` menandai hasil siklus combat (`BATTLE`, `VICTORY`, `GAME_OVER`) agar reward, revive, serta perpindahan stage berjalan konsisten.
 
 ### 3. Gacha Drop Rate & Dynamic Pity Counter Algorithm
 Sistem roll gacha menggunakan pembangkit bilangan acak seragam (*Uniform Distribution Sampling*) dengan mekanisme proteksi bersyarat:
@@ -45,11 +49,7 @@ Mekanisme penyimpanan data lokal mandiri tanpa ketergantungan JSON eksternal men
 * Mengonstruksi ulang objek hero secara dinamis via polimorfisme saat proses pemuatan file.
 
 ### 6. Dynamic Scaling Matrix (Virtual Screen Mapping)
-Kanvas beroperasi pada resolusi virtual native `950 x 600`. Algoritma penyekalaan memetakan koordinat fisik monitor/jendela ke ruang koordinat virtual secara real-time:
-* **X_virtual** = `X_mouse / Scale_X`
-* **Y_virtual** = `Y_mouse / Scale_Y`
-
-Perhitungan ini menjamin koordinat tombol dan rendering grafik tetap presisi saat jendela di-drag, di-maximize, atau diatur melalui menu resolusi.
+CLI merender posisi hero dan musuh pada peta arena teks. Simulasi tetap memakai koordinat dan batas arena asli, lalu memetakannya ke grid ASCII.
 
 ---
 
@@ -85,74 +85,22 @@ Perhitungan ini menjamin koordinat tombol dan rendering grafik tetap presisi saa
 | **Q** | Pertempuran | Melancarkan Subrole Skill Vanguard |
 | **R** | Pertempuran | Melancarkan Ultimate Burst Vanguard |
 | **B** | Pertempuran | Menantang Boss Stage (saat creep sudah bersih) |
-| **ESC** | Pertempuran | Kembali ke Lobby Hub |
+| **ESC** | Pertempuran | Mundur ke Command Hub |
 | **1 - 5 (Angka)** | Tim / Pertempuran | Menukar slot pahlawan secara instan |
-| **Left Click (Mouse)** | Seluruh Antarmuka | Navigasi menu, eksekusi tombol, & pemilihan slot tim |
-| **Window Resize** | Seluruh Antarmuka | Penskalaan otomatis layar secara dinamis |
+| **Perintah teks** | Menu | Navigasi profil, gacha, party, training, dan settings |
+
+Di arena, gerakan WASD berlangsung singkat setiap tombol ditekan dan berulang selama tombol ditahan oleh terminal. `X` juga dapat dipakai untuk mundur.
 
 ---
 
-## 🏗️ Struktur Arsitektur Direktori
+## 🏗️ Struktur Proyek CLI
 
 ```text
 src/
-├── App.java                                # Entry point aplikasi & inisialisasi window
-│
-├── engine/                                 # Kernel loop & sistem kontrol
-│   ├── GameCanvas.java                     # Swing canvas & transformer penskalaan
-│   ├── GameLoop.java                       # Fixed 60 FPS update-render thread loop
-│   ├── GameState.java                      # Enumerasi State Machine
-│   ├── InputHandler.java                   # Keyboard & Mouse event listener adapter
-│   │
-│   ├── canvas/                             # Logika orkestrasi pertempuran
-│   │   ├── CombatEngine.java               # Engine deteksi kontak & siklus bertarung
-│   │   └── SupportResonanceEngine.java     # Engine timer auto-trigger off-field support
-│   │
-│   └── handlers/                           # Pendelegasian event UI
-│       ├── CanvasButtonManager.java        # Manajemen tombol & koordinat interaktif
-│       ├── CanvasClickHandler.java         # Handler percabangan klik antarmuka
-│       ├── CanvasRenderer.java             # Dispatcher perenderan tampilan layar
-│       └── GachaHandler.java               # Pengendali transaksi & rolling hero
-│
-├── model/                                  # Entitas objek & pemodelan peran
-│   ├── npc/
-│   │   └── Enemy.java                      # Model kecerdasan creep & boss telegraph
-│   │
-│   └── characters/                         # Entitas karakter pahlawan
-│       ├── Character.java                  # Abstract base class entitas hero
-│       ├── Attacker.java                   # Karakter Vanguard aktif
-│       ├── Defender.java                   # Karakter pertahanan resonansi
-│       ├── Healer.java                     # Karakter pemulihan resonansi
-│       ├── Support.java                    # Karakter buffer resonansi
-│       │
-│       └── skills/                         # Logika eksekusi subperan terisolasi
-│           ├── SkillAction.java            # Interface kemampuan skill
-│           ├── AttackerSkillExecutor.java  # Eksekutor 5 subperan Attacker
-│           ├── DefenderSkillExecutor.java  # Eksekutor Guardian & Paladin
-│           ├── HealerSkillExecutor.java    # Eksekutor Cleric & Druid
-│           └── SupportSkillExecutor.java   # Eksekutor Commander & Chronomancer
-│
-├── service/                                # Layanan bisnis, state, & persistensi
-│   ├── GachaService.java                   # Logika probabilitas acak & pity counter
-│   ├── PartyManager.java                   # Validasi komposisi tim & cooldown hero
-│   ├── PlayerProfile.java                  # Model akun, saldo koin/gems, & roster
-│   ├── SaveManager.java                    # Pembacaan & penulisan stream berkas .save
-│   └── StageManager.java                   # Pengatur progres stage & pembuka boss
-│
-└── view/                                   # Lapisan presentasi & visual UI
-    ├── component/                          # Komponen grafis reusable
-    │   ├── DamageText.java                 # Animasi angka damage/heal melayang
-    │   ├── MainHUD.java                    # Status bar HP/EXP/Cooldown di arena
-    │   ├── UIButton.java                   # Komponen tombol interaktif dengan hover
-    │   └── VFXEffect.java                  # Animasi visual partikel melingkar
-    │
-    └── screen/                             # Layar UI permainan
-        ├── TitleScreen.java                # Layar judul
-        ├── ProfileSelectScreen.java        # Layar seleksi profil & input komandan baru
-        ├── LobbyScreen.java                # Hub komandan & arena training
-        ├── GachaScreen.java                # Antarmuka pemanggilan pahlawan
-        ├── PartyScreen.java                # Antarmuka formasi slot 1-5
-        ├── PartyInventoryRenderer.java     # Grid visual koleksi inventaris hero
-        ├── BattleScreen.java               # Arena pertarungan real-time
-        ├── SettingsScreen.java             # Menu resolusi & tombol simpan manual
-        └── ResultScreen.java               # Ringkasan hasil pertarungan
+├── App.java                 # Entry point CLI
+├── engine/
+│   ├── cli/                 # Menu terminal, arena ASCII, input raw
+│   └── combat/              # Arena, state/input, combat loop, AI, resonance
+├── model/                   # Hero, musuh, AI, dan skill gameplay
+└── service/                 # Profil, party, gacha, stage, dan save
+```
