@@ -2,9 +2,6 @@ package model.characters;
 
 import model.characters.skills.DefenderSkillExecutor;
 import model.npc.Enemy;
-import view.component.DamageText;
-import view.component.VFXEffect;
-
 import java.util.List;
 
 public final class Defender extends Hero {
@@ -14,11 +11,11 @@ public final class Defender extends Hero {
     }
 
     @Override
-    public boolean tryTriggerResonance(Hero vanguard, List<VFXEffect> vfxList, List<DamageText> damageTexts) {
+    public boolean tryTriggerResonance(Hero vanguard) {
         if (vanguard == null || !vanguard.isAlive() || getSkillCdCurrent() > 0) return false;
         if (vanguard.getBonusDefTimer() > 0) return false;
         resetSkillCooldown();
-        DefenderSkillExecutor.executeResonance(this, vanguard, vfxList, damageTexts);
+        DefenderSkillExecutor.executeResonance(this, vanguard);
         return true;
     }
 
