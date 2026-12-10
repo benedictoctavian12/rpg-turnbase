@@ -17,12 +17,12 @@ final class TerminalKeySource implements AutoCloseable {
     }
 
     static TerminalKeySource open() {
-        if (System.console() == null) return new TerminalKeySource(System.in, false);
         String os = System.getProperty("os.name", "").toLowerCase(Locale.ROOT);
         TerminalKeySource source = new TerminalKeySource(System.in, false);
         try {
             if (os.contains("win")) return source.openWindows();
-            return source.openUnix();
+            if (System.console() != null) return source.openUnix();
+            return source;
         } catch (Exception ignored) {
             source.close();
             return new TerminalKeySource(System.in, false);
@@ -39,9 +39,12 @@ final class TerminalKeySource implements AutoCloseable {
                 + "if ($k.VirtualKeyCode -eq 13) {[Console]::Out.Write([char]10)}"
                 + "elseif ($k.Character -ne [char]0) {[Console]::Out.Write($k.Character)}"
                 + "[Console]::Out.Flush() }";
-        windowsReader = new ProcessBuilder("powershell.exe", "-NoLogo", "-NoProfile", "-Command", script)
-                .redirectError(ProcessBuilder.Redirect.DISCARD).start();
-        Thread.sleep(120);
+        windowsReader = new ProcessBuilder(
+                "powershell.exe", "-NoLogo", "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", script)
+                .redirectInput(ProcessBuilder.Redirect.INHERIT)
+                .redirectError(ProcessBuilder.Redirect.DISCARD)
+                .start();
+        Thread.sleep(150);
         if (!windowsReader.isAlive()) throw new IllegalStateException("Key reader did not start");
         stream = windowsReader.getInputStream();
         raw = true;

@@ -21,10 +21,10 @@ import java.util.List;
 
 public class CanvasClickHandler {
 
-    public static GameState handleClick(GameState state, Point m, CanvasButtonManager btn,
-                                        InputHandler input, PlayerProfile profile, PartyManager party,
-                                        StageManager stage, GachaService gacha, GachaHandler gachaHandler,
-                                        List<ProfileSummary> savedProfiles, GameCanvas canvas) {
+	public static GameState handleClick(GameState state, Point m, CanvasButtonManager btn,
+            InputHandler input, PlayerProfile profile, PartyManager party,
+            StageManager stage, GachaService gacha, GachaHandler gachaHandler,
+            List<ProfileSummary> savedProfiles, GameCanvas canvas) {
         if (CyberUIEffects.isTransitioning() || ProfileClickHandler.isDialogActive()) return state;
 
         switch (state) {

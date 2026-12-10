@@ -26,8 +26,7 @@ final class TerminalProfileView {
             rows.add("    Enter/load  |  R rename  |  D delete");
             rows.add("");
         }
-        rows.add("N  CREATE NEW    [ / ] PREV/NEXT PAGE    X QUIT");
         frame.show("PROFILE SELECT", "Choose or manage a saved Commander", rows,
-                "1-4 LOAD PROFILE  |  R/D then profile number  |  N CREATE  |  X EXIT");
+                "1-4 LOAD PROFILE  |  R/D then profile number  |  N CREATE  |  [ / ] PAGE  |  X EXIT");
     }
 }

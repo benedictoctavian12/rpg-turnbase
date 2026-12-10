@@ -6,6 +6,7 @@ import java.awt.event.KeyAdapter;
 import java.awt.event.KeyEvent;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 public class InputHandler extends KeyAdapter {
     private static final int MAX_SEARCH_LENGTH = 26;
@@ -19,8 +20,9 @@ public class InputHandler extends KeyAdapter {
     // FPS & Frame-Time Overlay Toggle [F3] (enabled by default for easy verification)
     private volatile boolean showFpsOverlay = true;
 
-    // Reusable Mouse State (avoids Point allocation on mouse events)
+    // Reusable Mouse State (thread-safe between EDT/Terminal thread and GameLoop)
     private final Point mousePosition = new Point(0, 0);
+    private final AtomicBoolean mouseClickedFlag = new AtomicBoolean(false);
     public volatile boolean mouseClicked = false;
 
     // Interactive Search Bar Text Input State (thread-safe between EDT and GameLoop)
@@ -53,12 +55,13 @@ public class InputHandler extends KeyAdapter {
                 synchronized (mousePosition) {
                     mousePosition.setLocation(e.getX(), e.getY());
                 }
+                mouseClickedFlag.set(true);
                 mouseClicked = true;
             }
 
             @Override
             public void mouseReleased(MouseEvent e) {
-                mouseClicked = false;
+                // Jangan matikan klik yang belum diproses oleh GameCanvas
             }
         };
     }
@@ -75,8 +78,24 @@ public class InputHandler extends KeyAdapter {
         }
     }
 
+    /** Sets mouse position directly in 1920x1080 virtual coordinates for terminal pointer actions. */
+    public void setVirtualMousePosition(int baseX, int baseY, int actualWidth, int actualHeight) {
+        int w = actualWidth > 0 ? actualWidth : GameCanvas.BASE_WIDTH;
+        int h = actualHeight > 0 ? actualHeight : GameCanvas.BASE_HEIGHT;
+        int sx = (int) Math.round(baseX * ((double) w / GameCanvas.BASE_WIDTH));
+        int sy = (int) Math.round(baseY * ((double) h / GameCanvas.BASE_HEIGHT));
+        setMousePosition(sx, sy);
+    }
+
     public void clickAtCurrentMousePosition() {
+        mouseClickedFlag.set(true);
         mouseClicked = true;
+    }
+
+    public boolean consumeMouseClick() {
+        boolean clicked = mouseClickedFlag.getAndSet(false) || mouseClicked;
+        mouseClicked = false;
+        return clicked;
     }
 
     public boolean isShowFpsOverlay() {

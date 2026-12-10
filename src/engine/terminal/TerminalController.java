@@ -25,18 +25,30 @@ final class TerminalController {
     boolean poll(GameState state) {
         if (keyboard.isRaw()) {
             int key = keyboard.poll();
+            if (key == TerminalKeyboard.EOF) {
+                exit.run();
+                return true;
+            }
             return key >= 0 && handleKey(key, state);
         }
         int key;
+        boolean changed = false;
         while ((key = keyboard.poll()) >= 0) {
+            if (key == TerminalKeyboard.EOF) {
+                exit.run();
+                return true;
+            }
             if (key == '\n' || key == '\r') {
                 String command = line.toString().trim().toLowerCase();
                 line.setLength(0);
-                return handleCommand(command, state);
+                changed |= handleCommand(command, state);
+            } else if (key == 8 || key == 127) {
+                if (line.length() > 0) line.setLength(line.length() - 1);
+            } else if (key >= 32 && key < 127 && line.length() < 24) {
+                line.append((char) key);
             }
-            if (key >= 32 && key < 127 && line.length() < 24) line.append((char) key);
         }
-        return false;
+        return changed;
     }
 
     void expireKeys(long now) { battle.expire(now); }
@@ -85,10 +97,10 @@ final class TerminalController {
         if (state == GameState.BATTLE) return battle.handle(key);
         if (menus.handle(key, state)) return true;
         switch (key) {
-            case 'i': case 'k': case TerminalKeyboard.UP: return move(0, -1);
-            case 'j': case TerminalKeyboard.DOWN: return move(0, 1);
-            case 'h': case TerminalKeyboard.LEFT: return move(-1, 0);
-            case TerminalKeyboard.RIGHT: return move(1, 0);
+        case 'i': case 'k': case TerminalKeyboard.UP: return move(0, -1);
+        case 'j': case TerminalKeyboard.DOWN: return move(0, 1);
+        case 'h': case TerminalKeyboard.LEFT: return move(-1, 0);
+        case 'l': case TerminalKeyboard.RIGHT: return move(1, 0);
             case '\n': case '\r': case ' ': pointer.click(); return true;
             default: return false;
         }
@@ -97,10 +109,10 @@ final class TerminalController {
     private boolean back(GameState state) {
         if (state == GameState.BATTLE) { input.escPressed = true; return true; }
         if (state == GameState.PARTY || state == GameState.GACHA || state == GameState.SETTINGS) {
-            pointer.moveTo(1120, 38); pointer.click(); return true;
+            pointer.clickVirtual(1680, 57); return true;
         }
         if (state == GameState.VICTORY || state == GameState.GAME_OVER) {
-            pointer.moveTo(640, 480); pointer.click(); return true;
+            pointer.clickVirtual(960, 752); return true;
         }
         exit.run();
         return true;

@@ -25,9 +25,19 @@ final class TerminalGameLoop {
 
     void run() {
         long nextTick = System.nanoTime(), nextFrame = 0;
-        boolean firstFrame = true, dirty = true;
-        System.out.println("Cyber-Chrono terminal // arrows menus, WASD battle, Enter select, X exit");
+        boolean firstFrame = true, dirty = true, wasPromptOpen = false;
         while (running.getAsBoolean()) {
+            boolean promptOpen = TerminalDialogs.isPromptOpen();
+            if (promptOpen) {
+                wasPromptOpen = true;
+                pause(15);
+                continue;
+            }
+            if (wasPromptOpen) {
+                wasPromptOpen = false;
+                dirty = true;
+            }
+
             dirty |= controls.poll(canvas.getCurrentState());
             long now = System.nanoTime();
             controls.expireKeys(now);

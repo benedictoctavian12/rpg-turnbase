@@ -1,5 +1,5 @@
-Ben;80;8060;2;1
-HERO;HERO_559;Dawn Blade Dancer;SR;Blade Dancer;Attacker;15;6100;900;320
+Ben;240;3620;2;1
+HERO;HERO_559;Dawn Blade Dancer;SR;Blade Dancer;Attacker;19;7100;1060;380
 HERO;HERO_1477;R Guardian Shield;R;Guardian Shield;Defender;1;1500;80;54
 HERO;HERO_1478;R Cleric Grace;R;Cleric Grace;Healer;1;1100;100;30
 HERO;HERO_1478;R Ranger;R;Ranger;Attacker;7;2400;430;168
@@ -28,3 +28,5 @@ HERO;HERO_8241_103;R Guardian Shield;R;Guardian Shield;Defender;1;1500;80;54
 HERO;HERO_8440_104;R Blade Dancer;R;Blade Dancer;Attacker;1;900;140;30
 HERO;HERO_8625_105;SSR Cleric Grace;SSR;Cleric Grace;Healer;1;2420;260;70
 HERO;HERO_8790_106;R Paladin Aegis;R;Paladin Aegis;Defender;1;1500;80;54
+SQUAD_ACTIVE;0;3;5;9;13
+SQUAD_INACTIVE;1;2;4;6;11

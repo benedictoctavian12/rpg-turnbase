@@ -233,8 +233,19 @@ public class ProfileClickHandler {
 
     public static void handleTrainHero(PlayerProfile profile, PartyManager party, StageManager stage, GachaService gacha) {
         Hero leader = party.getActiveHero();
-        if (leader != null && party.upgradeHero(leader, profile)) {
+        if (leader == null) {
+            if (TerminalDialogs.isActive()) TerminalDialogs.showMessage("Tidak ada Vanguard aktif untuk di-train.");
+            return;
+        }
+        int cost = leader.getUpgradeCost();
+        if (party.upgradeHero(leader, profile)) {
             SaveManager.saveGame(profile, party, stage, gacha);
+            if (TerminalDialogs.isActive()) {
+                TerminalDialogs.showMessage(leader.getName() + " naik ke Lv." + leader.getLevel() + " (-" + cost + " Credits).");
+            }
+        } else if (TerminalDialogs.isActive()) {
+            TerminalDialogs.showMessage("Credits tidak cukup untuk train " + leader.getName()
+                    + " (Butuh " + cost + " Credits, tersedia " + profile.getCredits() + ").");
         }
     }
 }

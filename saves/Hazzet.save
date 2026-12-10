@@ -1,0 +1,14 @@
+Hazzet;0;2500;1;1
+HERO;HERO_536;Dawn Blade Dancer;SR;Blade Dancer;Attacker;1;1600;180;50
+HERO;HERO_8376_101;R Commander Aura;R;Commander Aura;Support;1;1000;100;30
+HERO;HERO_8378_102;R Paladin Aegis;R;Paladin Aegis;Defender;1;1500;80;54
+HERO;HERO_8379_103;R Guardian Shield;R;Guardian Shield;Defender;1;1500;80;54
+HERO;HERO_8379_104;R Chronomancer;R;Chronomancer;Support;1;1000;100;30
+HERO;HERO_8379_105;R Chronomancer;R;Chronomancer;Support;1;1000;100;30
+HERO;HERO_8379_106;SSR Berserker;SSR;Berserker;Attacker;1;1980;364;70
+HERO;HERO_8379_107;R Ranger;R;Ranger;Attacker;1;900;140;30
+HERO;HERO_8379_108;R Cleric Grace;R;Cleric Grace;Healer;1;1100;100;30
+HERO;HERO_8379_109;SSR Paladin Aegis;SSR;Paladin Aegis;Defender;1;3300;208;126
+HERO;HERO_8379_110;R Guardian Shield;R;Guardian Shield;Defender;1;1500;80;54
+SQUAD_ACTIVE;0;6;7
+SQUAD_INACTIVE;1;2;3;4;5

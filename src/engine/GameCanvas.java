@@ -160,11 +160,18 @@ public final class GameCanvas extends JPanel {
             }
         }
 
-        if (input.mouseClicked) {
-            input.mouseClicked = false;
-            if (!CyberUIEffects.isTransitioning() && m.x >= 0 && m.y >= 0) {
-                currentState = CanvasClickHandler.handleClick(
-                        currentState, m, btn, input, profile, party, stage, gacha, gachaHandler, savedProfiles, this);
+        if (input.consumeMouseClick()) {
+            if (!CyberUIEffects.isTransitioning()) {
+                CanvasClickHandler.handleClick(
+                        currentState, m, btn, input, profile, party, stage,
+                        gacha, gachaHandler, savedProfiles, this);
+                if ((currentState == GameState.VICTORY || currentState == GameState.GAME_OVER)
+                        && btn.btnReturn != null && btn.btnReturn.contains(m)) {
+                    party.reviveAllParty();
+                    stage.resetStageEncounter();
+                    spawnCreeps();
+                    CyberUIEffects.startTransition(GameState.LOBBY, "RETURNING TO COMMAND HUB...");
+                }
             }
         }
 
@@ -230,9 +237,11 @@ public final class GameCanvas extends JPanel {
         g2.translate(offsetX, offsetY);
         g2.scale(scale, scale);
 
-        CanvasRenderer.renderCurrentScreen(
-                g2, currentState, savedProfiles, profile, party, stage,
-                gacha, gachaHandler, input, btn, combat, enemies, combatLock);
+        synchronized (combatLock) {
+            CanvasRenderer.renderCurrentScreen(
+                    g2, currentState, savedProfiles, profile, party, stage,
+                    gacha, gachaHandler, input, btn, combat, enemies, combatLock);
+        }
         CyberUIEffects.drawTransitionOverlay(g2);
 
         long endRenderNs = System.nanoTime();
