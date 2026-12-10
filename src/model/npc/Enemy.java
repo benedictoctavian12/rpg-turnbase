@@ -2,6 +2,9 @@ package model.npc;
 
 import model.Combatant;
 import model.npc.ai.EnemyAIEngine;
+import view.component.SpriteRenderer;
+
+import java.awt.Graphics2D;
 import java.util.concurrent.ThreadLocalRandom;
 
 /**
@@ -50,6 +53,11 @@ public final class Enemy extends Combatant {
         } else {
             EnemyAIEngine.updateCreepAI(this, dx, dy, dist, aiTick);
         }
+    }
+
+    @Override
+    public void draw(Graphics2D g2) {
+        SpriteRenderer.drawEnemy(g2, this);
     }
 
     @Override

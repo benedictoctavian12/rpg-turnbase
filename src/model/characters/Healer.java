@@ -2,6 +2,9 @@ package model.characters;
 
 import model.characters.skills.HealerSkillExecutor;
 import model.npc.Enemy;
+import view.component.DamageText;
+import view.component.VFXEffect;
+
 import java.util.List;
 
 public final class Healer extends Hero {
@@ -11,11 +14,11 @@ public final class Healer extends Hero {
     }
 
     @Override
-    public boolean tryTriggerResonance(Hero vanguard) {
+    public boolean tryTriggerResonance(Hero vanguard, List<VFXEffect> vfxList, List<DamageText> damageTexts) {
         if (vanguard == null || !vanguard.isAlive() || getSkillCdCurrent() > 0) return false;
         if (vanguard.getCurrentHp() >= vanguard.getMaxHp()) return false;
         resetSkillCooldown();
-        HealerSkillExecutor.executeResonance(this, vanguard);
+        HealerSkillExecutor.executeResonance(this, vanguard, vfxList, damageTexts);
         return true;
     }
 

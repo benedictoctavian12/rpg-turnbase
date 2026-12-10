@@ -1,5 +1,7 @@
 package model;
 
+import java.awt.Graphics2D;
+
 /**
  * Abstract base class representing all living combat entities in the arena (Heroes and Enemies).
  * Demonstrates Abstraction and Encapsulation as the root of the combat entity hierarchy.
@@ -88,6 +90,8 @@ public abstract class Combatant {
     public boolean isAlive() {
         return currentHp > 0;
     }
+
+    public abstract void draw(Graphics2D g2);
 
     public abstract String getRole();
 

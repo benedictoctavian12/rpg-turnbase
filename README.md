@@ -6,11 +6,7 @@
 
 # ⚔️ Cyber-Chrono ARPG Turn-Based Engine
 
-A Java Action RPG with a command-line interface (CLI) and real-time combat: **Vanguard Arena Combat** with automated **Off-Field Support Resonance**. Combat runs at 60 simulation ticks per second, accepts direct key input, updates enemy AI and cooldowns, and redraws an ASCII arena. Existing `.save` profiles remain supported.
-
-### Running
-
-Compile the source with JDK 11 or newer, then run `App` in an interactive terminal. Windows reads direct key input through PowerShell; Linux/macOS use raw terminal mode. IDE terminals without raw-key support may require Enter to send input.
+A lightweight, pure Java 2D Action RPG engine built with native Swing and `Graphics2D`. It implements a hybrid combat system combining real-time **Vanguard Arena Combat** with automated **Off-Field Support Resonance**. The project adheres strictly to modular Object-Oriented Programming (OOP) clean architecture guidelines, maintaining every single file under 100 lines of code.
 
 ---
 
@@ -27,7 +23,7 @@ To satisfy technical academic evaluation, this project implements core computer 
   Used by the *Ranger* subrole to locate and lock onto the single closest enemy entity with $O(N)$ linear time complexity before firing targeted projectiles.
 
 ### 2. Finite State Machine (Game Lifecycle Management)
-CLI flow separates profile selection, hub, gacha, party, settings, and arena menus. `GameState` records combat outcomes (`BATTLE`, `VICTORY`, `GAME_OVER`) so rewards, revive, and stage progression remain consistent.
+The game loop transitions are managed through a centralized FSM via `GameState` (`PROFILE_SELECT`, `TITLE`, `LOBBY`, `GACHA`, `PARTY`, `BATTLE`, `SETTINGS`, `VICTORY`, `GAME_OVER`). This ensures deterministic rendering and execution flow, completely preventing state bleeding between arena combat and menu routing.
 
 ### 3. Probability Distribution & Gacha Pity Counter Algorithm
 The hero recruitment portal utilizes pseudo-random uniform distribution sampling with conditional guarantee logic:
@@ -49,7 +45,11 @@ Lightweight local persistence without heavyweight external JSON dependencies usi
 * Reconstructs runtime hero instances via object polymorphism during loading.
 
 ### 6. Dynamic Scaling Matrix (Virtual Screen Mapping)
-The CLI maps the original arena coordinates and boundaries onto an ASCII grid showing hero and enemy positions.
+The engine operates on a fixed virtual canvas of `950 x 600`. The scaling algorithm maps window and monitor drag transformations back to the virtual plane in real time:
+* **X_virtual** = `X_mouse / Scale_X`
+* **Y_virtual** = `Y_mouse / Scale_Y`
+
+This preserves button click bounds and aspect ratios across resizing, maximizing, and custom resolution presets.
 
 ---
 
@@ -85,22 +85,74 @@ The CLI maps the original arena coordinates and boundaries onto an ASCII grid sh
 | **Q** | Combat Arena | Cast Vanguard Subrole Skill |
 | **R** | Combat Arena | Cast Vanguard Ultimate Burst |
 | **B** | Combat Arena | Trigger Boss Encounter (when creeps cleared) |
-| **ESC** | Combat Arena | Retreat to Command Hub |
+| **ESC** | Combat Arena | Retreat to Lobby Hub |
 | **1 - 5 (Digits)** | Party / Combat | Direct Hero Slot Swapping |
-| **Text commands** | Menus | Profile, gacha, party, training, and settings navigation |
-
-In combat, each WASD press moves briefly; repeated key input while held continues movement. `X` also retreats to the hub.
+| **Left Click** | Global UI | Menu navigation, button triggers, squad selection |
+| **Window Resize** | Global UI | Dynamic display scaling & responsive viewport |
 
 ---
 
-## 🏗️ CLI Project Structure
+## 🏗️ Clean Modular Architecture
 
 ```text
 src/
-├── App.java                 # CLI application entry point
-├── engine/
-│   ├── cli/                 # Terminal menus, ASCII arena, raw input
-│   └── combat/              # Arena, state/input, combat loop, AI, resonance
-├── model/                   # Heroes, enemies, AI, and gameplay skills
-└── service/                 # Profiles, party, gacha, stages, and saves
-```
+├── App.java                                # Application entry point & frame launcher
+│
+├── engine/                                 # Runtime loop, physics, & controllers
+│   ├── GameCanvas.java                     # Dynamic scaling canvas wrapper
+│   ├── GameLoop.java                       # 60 FPS update-render thread loop
+│   ├── GameState.java                      # Centralized state machine enum
+│   ├── InputHandler.java                   # Keyboard & mouse event listener adapter
+│   │
+│   ├── canvas/                             # Combat runtime orchestration
+│   │   ├── CombatEngine.java               # Collision lifecycle & combat rules
+│   │   └── SupportResonanceEngine.java     # Off-field support resonance timers
+│   │
+│   └── handlers/                           # UI action delegation
+│       ├── CanvasButtonManager.java        # Button component layout registry
+│       ├── CanvasClickHandler.java         # Click routing by current state
+│       ├── CanvasRenderer.java             # Screen renderer state dispatcher
+│       └── GachaHandler.java               # Currency deduction & pull dispatcher
+│
+├── model/                                  # Domain models & entities
+│   ├── npc/
+│   │   └── Enemy.java                      # Creep & boss telegraph AI behavior
+│   │
+│   └── characters/                         # Hero entity definitions
+│       ├── Character.java                  # Abstract base hero class
+│       ├── Attacker.java                   # Vanguard active fighter entity
+│       ├── Defender.java                   # Off-field defense resonance entity
+│       ├── Healer.java                     # Off-field restoration resonance entity
+│       ├── Support.java                    # Off-field utility resonance entity
+│       │
+│       └── skills/                         # Subrole combat executor classes
+│           ├── SkillAction.java            # Active skill interface contract
+│           ├── AttackerSkillExecutor.java  # 5 Attacker subrole algorithms
+│           ├── DefenderSkillExecutor.java  # Guardian & Paladin resonance logic
+│           ├── HealerSkillExecutor.java    # Cleric & Druid resonance logic
+│           └── SupportSkillExecutor.java   # Commander & Chronomancer logic
+│
+├── service/                                # Business logic & persistence services
+│   ├── GachaService.java                   # Probability rates & pity calculations
+│   ├── PartyManager.java                   # Squad composition & cooldown ticks
+│   ├── PlayerProfile.java                  # Currency balances & hero roster storage
+│   ├── SaveManager.java                    # Delimiter-based file I/O (.save)
+│   └── StageManager.java                   # Stage progression & clear criteria
+│
+└── view/                                   # Presentation & frontend view layer
+    ├── component/                          # Reusable UI widgets & particles
+    │   ├── DamageText.java                 # Floating combat text animator
+    │   ├── MainHUD.java                    # Hero status, HP, and cooldown bars
+    │   ├── UIButton.java                   # Interactive button with hover feedback
+    │   └── VFXEffect.java                  # Particle & burst visual rings
+    │
+    └── screen/                             # Fullscreen rendering views
+        ├── TitleScreen.java                # Title screen
+        ├── ProfileSelectScreen.java        # Profile selection & creation modal
+        ├── LobbyScreen.java                # Command hub & training portal
+        ├── GachaScreen.java                # Hero recruitment banner portal
+        ├── PartyScreen.java                # Squad slot management view
+        ├── PartyInventoryRenderer.java     # Inventory grid visual renderer
+        ├── BattleScreen.java               # Active arena combat view
+        ├── SettingsScreen.java             # Graphic presets & manual save UI
+        └── ResultScreen.java               # Victory & defeat summary screen

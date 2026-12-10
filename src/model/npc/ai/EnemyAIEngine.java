@@ -1,6 +1,6 @@
 package model.npc.ai;
 
-import engine.combat.Arena;
+import engine.GameCanvas;
 import model.npc.Enemy;
 
 import java.util.concurrent.ThreadLocalRandom;
@@ -54,7 +54,7 @@ public class EnemyAIEngine {
             }
 
             creep.translate(moveX * creep.getSpeed() * boost, moveY * creep.getSpeed() * boost);
-            creep.clampPosition(60f, Arena.WIDTH - 60f, 200f, Arena.HEIGHT - 200f);
+            creep.clampPosition(60f, GameCanvas.BASE_WIDTH - 60f, 200f, GameCanvas.BASE_HEIGHT - 200f);
         }
     }
 }
