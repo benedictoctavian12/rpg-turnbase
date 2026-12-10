@@ -13,6 +13,10 @@ public class GachaHandler {
             lastNotice = "Cyber Gems tidak mencukupi! (Butuh " + cost + " Gems)";
             return;
         }
+        handlePaidPull(count, profile, gacha, party);
+    }
+
+    public void handlePaidPull(int count, PlayerProfile profile, GachaService gacha, PartyManager party) {
         gacha.startNewBatch();
         Hero last = null;
         int ssrCount = 0, srCount = 0;
@@ -35,4 +39,6 @@ public class GachaHandler {
     public String getLastNotice() {
         return lastNotice;
     }
+
+    public void setLastNotice(String notice) { lastNotice = notice == null ? "" : notice; }
 }

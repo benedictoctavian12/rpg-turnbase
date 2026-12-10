@@ -1,12 +1,12 @@
 package engine.terminal;
 
-import engine.GameState;
 import java.util.function.BooleanSupplier;
 
-/** Advances gameplay at 60 Hz and refreshes terminal output independently. */
+/** Runs real-time simulation at 60 Hz and refreshes the battle page at terminal pace. */
 final class TerminalGameLoop {
     private static final long TICK_NS = 1_000_000_000L / 60;
     private static final long FRAME_NS = 1_000_000_000L / 18;
+    private static final long AUTOSAVE_NS = 15_000_000_000L;
     private final TerminalGameSession game;
     private final TerminalKeyboard keyboard;
     private final TerminalController controls;
@@ -15,47 +15,32 @@ final class TerminalGameLoop {
 
     TerminalGameLoop(TerminalGameSession game, TerminalKeyboard keyboard,
                      TerminalController controls, BooleanSupplier running) {
-        this.game = game;
-        this.keyboard = keyboard;
-        this.controls = controls;
-        this.running = running;
+        this.game = game; this.keyboard = keyboard; this.controls = controls; this.running = running;
         renderer = new TerminalRenderer(keyboard.isRaw());
     }
 
     void run() {
-        long nextTick = System.nanoTime(), nextFrame = 0;
+        long nextTick = System.nanoTime(), nextFrame = 0, nextAutoSave = nextTick + AUTOSAVE_NS;
         boolean firstFrame = true, dirty = true, wasPromptOpen = false;
         while (running.getAsBoolean()) {
-            boolean promptOpen = TerminalDialogs.isPromptOpen();
-            if (promptOpen) {
-                wasPromptOpen = true;
-                pause(15);
-                continue;
+            if (TerminalDialogs.isPromptOpen()) { wasPromptOpen = true; pause(15); continue; }
+            if (wasPromptOpen) { wasPromptOpen = false; dirty = true; }
+            dirty |= controls.poll(game.getPage());
+            long now = System.nanoTime(); controls.expireKeys(now);
+            if (now >= nextAutoSave) {
+                dirty |= game.autoSave();
+                nextAutoSave = now + AUTOSAVE_NS;
             }
-            if (wasPromptOpen) {
-                wasPromptOpen = false;
-                dirty = true;
-            }
-
-            dirty |= controls.poll(game.getCurrentState());
-            long now = System.nanoTime();
-            controls.expireKeys(now);
             while (now >= nextTick) {
-                GameState previous = game.getCurrentState();
-                game.updateState();
-                if (game.getCurrentState() != previous) dirty = true;
+                TerminalPage previous = game.getPage(); game.updateState();
+                if (game.getPage() != previous) dirty = true;
                 nextTick += TICK_NS;
                 if (now - nextTick > TICK_NS * 4) nextTick = now + TICK_NS;
             }
-            boolean render = keyboard.isRaw() ? now >= nextFrame
-                    : firstFrame || dirty || game.getCurrentState() == GameState.BATTLE && now >= nextFrame;
+            boolean render = firstFrame || dirty || game.getPage() == TerminalPage.BATTLE && now >= nextFrame;
             if (render) {
-                renderer.render(game, controls.controlHint(game.getCurrentState()));
-                nextFrame = now + FRAME_NS;
-                firstFrame = false;
-                dirty = false;
+                renderer.render(game); nextFrame = now + FRAME_NS; firstFrame = false; dirty = false;
             }
-            if (!keyboard.isRaw() && game.getCurrentState() == GameState.BATTLE) nextFrame = now + FRAME_NS;
             pause(keyboard.isRaw() ? 2 : 8);
         }
     }

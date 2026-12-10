@@ -1,198 +1,289 @@
 package engine.terminal;
 
-import engine.GameState;
 import model.characters.Hero;
-import service.GachaService;
 import service.PartyManager;
-import service.SaveManager;
+import service.SaveManager.ProfileSummary;
 
-/** Domain actions for the terminal menus; no screen coordinates or synthetic clicks. */
+import java.util.List;
+
+/** Routes numbered selections to page transitions and game actions. */
 final class TerminalMenuActions {
     private final TerminalGameSession game;
     private final Runnable exit;
-
     TerminalMenuActions(TerminalGameSession game, Runnable exit) { this.game = game; this.exit = exit; }
 
-    boolean handle(int key, GameState state) {
-        if (key >= 'A' && key <= 'Z') key = Character.toLowerCase((char) key);
-        switch (state) {
-            case PROFILE_SELECT: return profile(key);
-            case TITLE:
-                if (key == '1' || key == '\n' || key == '\r' || key == ' ') { game.transition(GameState.LOBBY); return true; }
-                return key == '2' ? quit() : false;
-            case LOBBY: return lobby(key);
+    boolean handle(int key, TerminalPage page) {
+        switch (page) {
+            case PROFILE_LIST: return profileList(key);
+            case PROFILE_DETAIL: return profileDetail(key);
+            case PROFILE_DELETE_CONFIRM: return profileDelete(key);
+            case TITLE: return title(key);
+            case HUB: return hub(key);
+            case PARTY_OVERVIEW: return partyOverview(key);
+            case FORMATION: return formation(key);
+            case SLOT_SELECT: return slotSelect(key);
+            case SLOT_ACTION: return slotAction(key);
+            case SLOT_REMOVE_CONFIRM: return slotRemoveConfirm(key);
+            case HERO_PICK: return heroPick(key);
+            case INVENTORY: return inventory(key);
+            case INVENTORY_SEARCH: return inventorySearch(key);
+            case INVENTORY_SORT: return inventorySort(key);
+            case HERO_DETAIL: return heroDetail(key);
+            case UPGRADE_CONFIRM: return upgradeConfirm(key);
+            case DISMISS_CONFIRM: return dismissConfirm(key);
+            case RECRUIT_NAME: return recruitName(key);
+            case RECRUIT_ROLE: return recruitRole(key);
+            case RECRUIT_CONFIRM: return recruitConfirm(key);
             case GACHA: return gacha(key);
-            case PARTY: return party(key);
+            case GACHA_RESULT: return gachaResult(key);
             case SETTINGS: return settings(key);
-            case VICTORY: case GAME_OVER:
-                if (key == '1' || key == '\n' || key == '\r' || key == ' ') { game.returnToHub(); return true; }
-                return false;
+            case HELP: return help(key);
+            case BATTLE: return battle(key);
+            case VICTORY: case GAME_OVER: return result(key);
+            case FEEDBACK: if (key == '0') { game.dismissFeedback(); return true; } return false;
             default: return false;
         }
     }
 
-    private boolean profile(int key) {
-        int size = game.getSavedProfiles().size();
-        int start = game.getProfilePage() * 4;
-        if (key == 'n') {
+    private boolean profileList(int key) {
+        List<ProfileSummary> profiles = game.getSavedProfiles();
+        int profilesPerPage = 2;
+        int start = game.getProfilePage() * profilesPerPage;
+        if (key >= '1' && key <= '2') {
+            int idx = start + key - '1';
+            if (idx < profiles.size()) { game.selectProfile(idx); return true; }
+            return false;
+        }
+        if (key == '4') {
             String name = TerminalDialogs.readLine("Nama Commander baru", "");
             if (name != null) game.createProfile(name);
-            game.refreshProfiles(); return true;
-        }
-        if (key == '[') { game.setProfilePage(game.getProfilePage() - 1); return true; }
-        if (key == ']') { game.setProfilePage(game.getProfilePage() + 1); return true; }
-        if (key == 'r' || key == 'd') {
-            String value = TerminalDialogs.readLine("Nomor profil untuk " + (key == 'r' ? "rename" : "hapus"), "1");
-            if (value == null) return true;
-            try {
-                int idx = start + Integer.parseInt(value.trim()) - 1;
-                if (idx < start || idx >= Math.min(start + 4, size)) return true;
-                String target = game.getSavedProfiles().get(idx).getName();
-                if (key == 'r') {
-                    String renamed = TerminalDialogs.readLine("Nama baru untuk " + target, target);
-                    String clean = SaveManager.sanitizeProfileName(renamed);
-                    if (renamed != null && !clean.isEmpty() && SaveManager.renameProfile(target, clean)) {
-                        if (target.equalsIgnoreCase(game.getProfile().getPlayerName())) game.getProfile().setPlayerName(clean);
-                        game.refreshProfiles();
-                    }
-                    else game.setNotice("Rename gagal atau nama tidak valid.");
-                } else if (TerminalDialogs.confirm("Hapus profil " + target + " secara permanen?")) {
-                    if (SaveManager.deleteProfile(target)) game.refreshProfiles();
-                }
-            } catch (NumberFormatException ignored) { game.setNotice("Masukkan nomor profil yang valid."); }
             return true;
         }
-        if (key < '1' || key > '4') return false;
-        int idx = start + key - '1';
-        if (idx >= size) return true;
-        String name = game.getSavedProfiles().get(idx).getName();
-        if (SaveManager.loadGame(name, game.getProfile(), game.getParty(), game.getStage(), game.getGacha())) {
-            game.setSelectedHero(game.getParty().getActiveHero()); game.spawnCreeps(); game.transition(GameState.TITLE);
-        } else game.setNotice("Save profil tidak valid: " + name);
+        if (key == '5' && profiles.size() > profilesPerPage) {
+            int pages = (profiles.size() + profilesPerPage - 1) / profilesPerPage;
+            game.setProfilePage(game.getProfilePage() + (game.getProfilePage() + 1 < pages ? 1 : -1));
+            return true;
+        }
+        if (key == '0') { exit.run(); return true; }
+        return false;
+    }
+
+    private boolean profileDetail(int key) {
+        ProfileSummary selected = game.getSelectedProfile();
+        if (selected == null) { game.setPage(TerminalPage.PROFILE_LIST); return true; }
+        if (key == '1') { game.loadSelectedProfile(); return true; }
+        if (key == '2') {
+            String value = TerminalDialogs.readLine("Nama baru untuk " + selected.getName(), selected.getName());
+            if (value != null) game.renameSelectedProfile(value);
+            return true;
+        }
+        if (key == '3') { game.setPage(TerminalPage.PROFILE_DELETE_CONFIRM); return true; }
+        if (key == '0') { game.setPage(TerminalPage.PROFILE_LIST); return true; }
+        return false;
+    }
+    private boolean profileDelete(int key) {
+        if (key == '1') game.deleteSelectedProfile();
+        else if (key == '2' || key == '0') game.setPage(TerminalPage.PROFILE_DETAIL);
+        else return false;
         return true;
     }
 
-    private boolean lobby(int key) {
+    private boolean title(int key) {
+        if (key == '1') { game.setPage(TerminalPage.HUB); return true; }
+        if (key == '2') { game.refreshProfiles(); game.setPage(TerminalPage.PROFILE_LIST); return true; }
+        if (key == '3') { exit.run(); return true; }
+        if (key == '0') { game.setPage(TerminalPage.PROFILE_LIST); return true; }
+        return false;
+    }
+    private boolean hub(int key) {
         switch (key) {
-            case '1': case '\n': game.transition(GameState.BATTLE); return true;
-            case '2': game.transition(GameState.GACHA); return true;
-            case '3': game.transition(GameState.PARTY); return true;
-            case '4': game.transition(GameState.SETTINGS); return true;
-            case '5': train(); return true;
+            case '1': game.startBattle(); return true;
+            case '2': game.setPage(TerminalPage.PARTY_OVERVIEW); return true;
+            case '3': game.setPage(TerminalPage.GACHA); return true;
+            case '4': game.setPage(TerminalPage.SETTINGS); return true;
+            case '5': game.saveCurrentProfile(); return true;
+            case '6': game.switchProfile(); return true;
+            case '0': exit.run(); return true;
             default: return false;
         }
+    }
+
+    private boolean partyOverview(int key) {
+        if (key == '1') { game.setPage(TerminalPage.FORMATION); return true; }
+        if (key == '2') { game.setInventoryPage(0); game.setPage(TerminalPage.INVENTORY); return true; }
+        if (key == '3') { game.beginRecruitName(); return true; }
+        if (key == '0') { game.setPage(TerminalPage.HUB); return true; }
+        return false;
+    }
+    private boolean formation(int key) {
+        if (key == '1' || key == '2') {
+            game.setEditingVanguard(key == '1'); game.setPage(TerminalPage.SLOT_SELECT); return true;
+        }
+        if (key == '3') { game.showFormationDetails(); return true; }
+        if (key == '0') { game.setPage(TerminalPage.PARTY_OVERVIEW); return true; }
+        return false;
+    }
+    private boolean slotSelect(int key) {
+        if (key == '0') { game.setPage(TerminalPage.FORMATION); return true; }
+        if (key < '1' || key > '5') return false;
+        int slot = (game.isEditingVanguard() ? 0 : 5) + key - '1';
+        int size = game.getSquadSize(slot < 5 ? 0 : 5);
+        if (key - '1' > size) {
+            game.showFeedback(false, "SLOT BELUM TERSEDIA", "Isi slot sebelumnya terlebih dahulu agar target formasi tidak bergeser.",
+                    List.of("Slot yang dipilih", game.slotLabel(slot), "Slot berikutnya yang dapat diisi", game.slotLabel((slot < 5 ? 0 : 5) + size)),
+                    TerminalPage.SLOT_SELECT);
+            return true;
+        }
+        game.setTargetSlot(slot); game.setPage(TerminalPage.SLOT_ACTION); return true;
+    }
+    private boolean slotAction(int key) {
+        if (key == '1') { game.setPickerPage(0); game.setPage(TerminalPage.HERO_PICK); return true; }
+        if (key == '2' && game.getHeroAtSlot(game.getTargetSlot()) != null) { game.setPage(TerminalPage.SLOT_REMOVE_CONFIRM); return true; }
+        if (key == '0') { game.setPage(TerminalPage.SLOT_SELECT); return true; }
+        return false;
+    }
+    private boolean slotRemoveConfirm(int key) {
+        if (key == '1') { game.removeTargetHero(); return true; }
+        if (key == '2' || key == '0') { game.setPage(TerminalPage.SLOT_ACTION); return true; }
+        return false;
+    }
+    private boolean heroPick(int key) {
+        List<Hero> heroes = game.getEligibleCandidates();
+        int start = game.getPickerPage() * 4;
+        if (key >= '1' && key <= '4') {
+            int idx = start + key - '1';
+            if (idx < heroes.size()) { game.setSelectedHero(heroes.get(idx)); game.assignSelectedHero(); return true; }
+            return false;
+        }
+        if (key == '5' && start + 4 < heroes.size()) { game.setPickerPage(game.getPickerPage() + 1); return true; }
+        if (key == '6' && game.getPickerPage() > 0) { game.setPickerPage(game.getPickerPage() - 1); return true; }
+        if (key == '0') { game.setPage(TerminalPage.SLOT_ACTION); return true; }
+        return false;
+    }
+
+    private boolean inventory(int key) {
+        List<Hero> heroes = game.getParty().getFilteredAndSortedHeroes(game.getProfile().getOwnedHeroes());
+        int start = game.getInventoryPage() * TerminalPageRenderer.PAGE_SIZE;
+        if (key >= '1' && key <= '5') {
+            int idx = start + key - '1';
+            if (idx < heroes.size()) { game.setSelectedHero(heroes.get(idx)); game.setPage(TerminalPage.HERO_DETAIL); return true; }
+            return false;
+        }
+        if (key == '6') { game.setPage(TerminalPage.INVENTORY_SEARCH); return true; }
+        if (key == '7') { game.setPage(TerminalPage.INVENTORY_SORT); return true; }
+        int maxPage = Math.max(0, (heroes.size() - 1) / TerminalPageRenderer.PAGE_SIZE);
+        if (key == '8' && game.getInventoryPage() < maxPage) { game.setInventoryPage(game.getInventoryPage() + 1); return true; }
+        if (key == '9' && game.getInventoryPage() > 0) { game.setInventoryPage(game.getInventoryPage() - 1); return true; }
+        if (key == '0') { game.setPage(TerminalPage.PARTY_OVERVIEW); return true; }
+        return false;
+    }
+    private boolean inventorySearch(int key) {
+        if (key == '1') {
+            String query = TerminalDialogs.readLine("Cari Hero berdasarkan nama, role, sub-role, atau rarity", game.getParty().getSearchQuery());
+            if (query != null) { game.getParty().setSearchQuery(query); game.setInventoryPage(0); }
+            game.setPage(TerminalPage.INVENTORY); return true;
+        }
+        if (key == '2') { game.getParty().clearSearchQuery(); game.setInventoryPage(0); game.setPage(TerminalPage.INVENTORY); return true; }
+        if (key == '0') { game.setPage(TerminalPage.INVENTORY); return true; }
+        return false;
+    }
+    private boolean inventorySort(int key) {
+        PartyManager party = game.getParty();
+        if (key == '1') party.setSortCriteria(PartyManager.SortCriteria.RARITY);
+        else if (key == '2') party.setSortCriteria(PartyManager.SortCriteria.LEVEL);
+        else if (key == '3') party.setSortCriteria(PartyManager.SortCriteria.ATTACK);
+        else if (key == '4') party.setSortCriteria(PartyManager.SortCriteria.NAME);
+        else if (key == '5') party.toggleSortDirection();
+        else if (key == '0') { game.setPage(TerminalPage.INVENTORY); return true; }
+        else return false;
+        game.setInventoryPage(0); game.setPage(TerminalPage.INVENTORY); return true;
+    }
+    private boolean heroDetail(int key) {
+        Hero hero = game.getSelectedHero(); if (hero == null) { game.setPage(TerminalPage.INVENTORY); return true; }
+        if (key == '1') {
+            game.setEditingVanguard(hero.isVanguardEligible());
+            game.setPage(TerminalPage.SLOT_SELECT); return true;
+        }
+        if (key == '2') { game.setPage(TerminalPage.UPGRADE_CONFIRM); return true; }
+        if (key == '3') {
+            String value = TerminalDialogs.readLine("Nama baru untuk " + hero.getName(), hero.getName());
+            if (value != null) game.renameSelectedHero(value);
+            return true;
+        }
+        if (key == '4') { game.setPage(TerminalPage.DISMISS_CONFIRM); return true; }
+        if (key == '0') { game.setPage(TerminalPage.INVENTORY); return true; }
+        return false;
+    }
+    private boolean upgradeConfirm(int key) {
+        if (key == '1') { game.confirmUpgrade(); return true; }
+        if (key == '2' || key == '0') { game.setPage(TerminalPage.HERO_DETAIL); return true; }
+        return false;
+    }
+    private boolean dismissConfirm(int key) {
+        if (key == '1') { game.confirmDismiss(); return true; }
+        if (key == '2' || key == '0') { game.setPage(TerminalPage.HERO_DETAIL); return true; }
+        return false;
+    }
+    private boolean recruitName(int key) {
+        if (key == '1') {
+            String name = TerminalDialogs.readLine("Masukkan nama Hero (kosong untuk nama default)", "");
+            if (name != null) game.setRecruitName(name);
+            return true;
+        }
+        if (key == '0') { game.setPage(TerminalPage.PARTY_OVERVIEW); return true; }
+        return false;
+    }
+    private boolean recruitRole(int key) {
+        String[] roles = {"Attacker", "Defender", "Healer", "Support"};
+        if (key >= '1' && key <= '4') { game.setRecruitRole(roles[key - '1']); return true; }
+        if (key == '0') { game.setPage(TerminalPage.RECRUIT_NAME); return true; }
+        return false;
+    }
+    private boolean recruitConfirm(int key) {
+        if (key == '1') { game.confirmRecruit(); return true; }
+        if (key == '2') { game.setPage(TerminalPage.PARTY_OVERVIEW); return true; }
+        if (key == '0') { game.setPage(TerminalPage.RECRUIT_ROLE); return true; }
+        return false;
     }
 
     private boolean gacha(int key) {
-        int count = key == '1' ? 1 : key == '2' ? 10 : 0;
-        if (count == 0) return false;
-        game.getGachaHandler().handlePull(count, count * 160, game.getProfile(), game.getGacha(), game.getParty());
-        boolean saved = SaveManager.saveGame(game.getProfile(), game.getParty(), game.getStage(), game.getGacha());
-        game.setNotice(saved ? "Pull selesai dan progress disimpan." : "Pull selesai, tetapi save gagal ditulis.");
-        game.refreshProfiles();
-        return true;
+        if (key == '1') { game.pullGacha(1); return true; }
+        if (key == '2') { game.pullGacha(10); return true; }
+        if (key == '0') { game.setPage(TerminalPage.HUB); return true; }
+        return false;
     }
-
+    private boolean gachaResult(int key) {
+        if (key == '1') { game.pullResultAgain(1); return true; }
+        if (key == '2') { game.pullResultAgain(10); return true; }
+        if (key == '0') { game.setPage(TerminalPage.HUB); return true; }
+        return false;
+    }
     private boolean settings(int key) {
-        switch (key) {
-            case '1': game.toggleVfx(); return true;
-            case '2':
-                boolean saved = SaveManager.saveGame(game.getProfile(), game.getParty(), game.getStage(), game.getGacha());
-                game.refreshProfiles(); game.setNotice(saved ? "Progress tersimpan." : "Gagal menyimpan progress."); return true;
-            case '3':
-                if (!SaveManager.saveGame(game.getProfile(), game.getParty(), game.getStage(), game.getGacha())) {
-                    game.setNotice("Gagal menyimpan. Profil tidak diganti."); return true;
-                }
-                game.refreshProfiles(); game.transition(GameState.PROFILE_SELECT); return true;
-            case '4': case '5': game.setNotice("Atur ukuran jendela terminal dari sistem operasi."); return true;
-            default: return false;
-        }
-    }
-
-    private boolean party(int key) {
-        PartyManager party = game.getParty();
-        Hero selected = game.getSelectedHero();
-        if (key >= '1' && key <= '9' || key == '0') {
-            int row = key == '0' ? 9 : key - '1';
-            int idx = game.getInventoryPage() * 10 + row;
-            java.util.List<Hero> inventory = party.getFilteredAndSortedHeroes(game.getProfile().getOwnedHeroes());
-            if (idx < inventory.size()) game.setSelectedHero(inventory.get(idx));
+        if (key == '1') {
+            if (!game.isColorSupported()) return false;
+            game.toggleColorAccents();
+            game.showFeedback(true, "PENGATURAN TAMPILAN DIPERBARUI", "Aksen warna terminal "
+                    + (game.isColorAccents() ? "diaktifkan." : "dinonaktifkan."), List.of(), TerminalPage.SETTINGS);
             return true;
         }
-        switch (key) {
-            case 'g': game.setSelectedSlot(game.getSelectedSlot() + 1); return true;
-            case 'e': if (selected != null) equip(selected); return true;
-            case 'u': if (selected != null) upgrade(selected); return true;
-            case 'r': if (selected != null) rename(selected); return true;
-            case 'd': if (selected != null) dismiss(selected); return true;
-            case 'p': recruit(); return true;
-            case 'f':
-                game.getInput().setTextInputActive(true);
-                String query = TerminalDialogs.readLine("Cari hero (kosong = batal)", party.getSearchQuery());
-                game.getInput().setTextInputActive(false);
-                if (query != null) { party.setSearchQuery(query); game.setInventoryPage(0); }
-                return true;
-            case 'c': party.clearSearchQuery(); game.setInventoryPage(0); return true;
-            case 'n': party.setSortCriteria(PartyManager.SortCriteria.NAME); game.setInventoryPage(0); return true;
-            case 'l': party.setSortCriteria(PartyManager.SortCriteria.LEVEL); game.setInventoryPage(0); return true;
-            case 'v': party.setSortCriteria(PartyManager.SortCriteria.ATTACK); game.setInventoryPage(0); return true;
-            case 'y': party.setSortCriteria(PartyManager.SortCriteria.RARITY); game.setInventoryPage(0); return true;
-            case 'o': party.toggleSortDirection(); return true;
-            case ']':
-                int count = party.getFilteredAndSortedHeroes(game.getProfile().getOwnedHeroes()).size();
-                int maxPage = Math.max(0, (count - 1) / 10);
-                game.setInventoryPage(Math.min(maxPage, game.getInventoryPage() + 1)); return true;
-            case '[': game.setInventoryPage(game.getInventoryPage() - 1); return true;
-            default: return false;
-        }
+        if (key == '2') { game.saveCurrentProfile(); return true; }
+        if (key == '3') { game.switchProfile(); return true; }
+        if (key == '4') { game.setPage(TerminalPage.HELP); return true; }
+        if (key == '0') { game.setPage(TerminalPage.HUB); return true; }
+        return false;
     }
-
-    private void equip(Hero hero) {
-        PartyManager party = game.getParty();
-        if (party.isInAnyParty(hero)) {
-            if (!party.unequipHero(hero)) game.setNotice("Minimal 1 hero vanguard harus aktif.");
-        } else {
-            int slot = game.getSelectedSlot();
-            if (hero.isVanguardEligible() != (slot < 5)) slot = hero.isVanguardEligible()
-                    ? Math.min(4, party.getActiveParty().size()) : 5 + Math.min(4, party.getInactiveParty().size());
-            party.replacePartyMember(slot, hero);
-        }
-        saveParty();
+    private boolean help(int key) {
+        if (key == '0') { game.setPage(TerminalPage.SETTINGS); return true; }
+        if (key == '1') { game.setPage(TerminalPage.HUB); return true; }
+        return false;
     }
-    private void upgrade(Hero hero) {
-        if (game.getParty().upgradeHero(hero, game.getProfile())) { game.setNotice(hero.getName() + " naik ke level " + hero.getLevel()); saveParty(); }
-        else game.setNotice("Credits tidak cukup.");
+    private boolean battle(int key) {
+        if (key == 27) { game.getInput().escPressed = true; return true; }
+        if (key == 'x' || key == 'X') { exit.run(); return true; }
+        return false;
     }
-    private void rename(Hero hero) {
-        String name = TerminalDialogs.readLine("Nama baru hero", hero.getName());
-        if (name != null && game.getParty().renameHero(hero, name)) { game.setNotice("Nama hero diperbarui."); saveParty(); }
+    private boolean result(int key) {
+        if (key == '0') { game.returnToHub(); return true; }
+        return false;
     }
-    private void dismiss(Hero hero) {
-        String reason = game.getParty().validateDismissHero(hero, game.getProfile().getOwnedHeroes());
-        if (reason != null) { game.setNotice(reason); return; }
-        if (TerminalDialogs.confirm("Hapus " + hero.getName() + " untuk " + hero.getDismissRefund() + " credits?")) {
-            game.getParty().dismissHero(hero, game.getProfile()); game.setSelectedHero(game.getParty().getActiveHero()); saveParty();
-        }
-    }
-    private void recruit() {
-        if (game.getProfile().getCredits() < GachaService.RECRUIT_CREDIT_COST) { game.setNotice("Credits tidak cukup."); return; }
-        String name = TerminalDialogs.readLine("Nama mercenary (kosong = default)", "");
-        if (name == null) return;
-        String role = TerminalDialogs.readLine("Role: Attacker/Defender/Healer/Support", "Attacker");
-        if (role == null || !game.getProfile().spendCredits(GachaService.RECRUIT_CREDIT_COST)) return;
-        Hero hero = game.getGacha().recruitMercenary(name, role);
-        game.getProfile().addHero(hero); game.getParty().addHeroToParty(hero); game.setSelectedHero(hero); saveParty();
-    }
-    private void train() {
-        Hero hero = game.getParty().getActiveHero();
-        if (hero == null) { game.setNotice("Tidak ada Vanguard aktif."); return; }
-        upgrade(hero);
-    }
-    private void saveParty() {
-        game.getParty().invalidateInventoryCache();
-        boolean saved = SaveManager.saveGame(game.getProfile(), game.getParty(), game.getStage(), game.getGacha());
-        if (!saved) game.setNotice("Perubahan dilakukan, tetapi gagal disimpan.");
-        game.refreshProfiles();
-    }
-    private boolean quit() { exit.run(); return true; }
 }

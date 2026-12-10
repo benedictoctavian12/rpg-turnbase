@@ -1,55 +1,93 @@
 package engine.terminal;
 
+import java.util.ArrayList;
 import java.util.List;
 
-/** Readable text frame with colored terminal blocks that echo the game's cyber palette. */
+/** Shared vertical page layout for every CLI screen. */
 final class TerminalTextFrame {
     private static final int WIDTH = Math.min(118,
             Math.max(76, TerminalDimensions.setting("CYBER_COLUMNS", "cyber.columns",
                     TerminalDimensions.discover(System.console() != null)[0]) - 2));
     private final boolean ansi;
-    private boolean effectsEnabled = true;
+    private boolean colorAccents = true;
 
     TerminalTextFrame(boolean ansi) { this.ansi = ansi; }
-    void setEffectsEnabled(boolean enabled) { effectsEnabled = enabled; }
+    void setColorAccents(boolean enabled) { colorAccents = enabled; }
 
-    void show(String title, String subtitle, List<String> rows, String footer) {
-        String cyan = ansi ? "\033[96m" : "", reset = ansi ? "\033[0m" : "";
+    void show(String title, String context, List<String> information, List<Action> actions,
+              String prompt, boolean alert) {
+        String cyan = ansi && colorAccents ? "\033[96m" : "";
+        String reset = ansi ? "\033[0m" : "";
+        String red = ansi && colorAccents && alert ? "\033[1;37;41m" : "";
         StringBuilder out = new StringBuilder(6000);
         if (ansi) out.append("\033[2J\033[H");
-        out.append(cyan).append('+').append("-".repeat(WIDTH - 2)).append('+').append(reset).append('\n');
-        row(out, "CYBER-CHRONO  //  " + title.toUpperCase(), cyan, reset);
-        row(out, subtitle, cyan, reset);
-        out.append(colorBlocks()).append('\n');
-        out.append(cyan).append('+').append("-".repeat(WIDTH - 2)).append('+').append(reset).append('\n');
-        int limit = Math.max(16, TerminalDimensions.setting("CYBER_ROWS", "cyber.rows", 40) - 8);
-        int count = 0;
-        for (String line : rows) {
-            if (count++ >= limit) { row(out, "... terminal diperbesar untuk melihat semua item ...", "", ""); break; }
-            row(out, line, "", "");
+        border(out, cyan, reset);
+        row(out, title.toUpperCase(), alert ? red : cyan, reset, true);
+        border(out, cyan, reset);
+        wrap(out, context, "", reset);
+        out.append('\n');
+        section(out, "INFORMASI UTAMA", cyan, reset);
+        for (String item : information) {
+            if (item == null || item.isEmpty()) { out.append('\n'); continue; }
+            if (item.startsWith("## ")) section(out, item.substring(3), cyan, reset);
+            else wrap(out, item, "", reset);
         }
-        out.append(cyan).append('+').append("-".repeat(WIDTH - 2)).append('+').append(reset).append('\n');
-        row(out, footer, "", "");
+        out.append('\n');
+        section(out, "PILIH TINDAKAN", cyan, reset);
+        for (Action action : actions) {
+            wrap(out, "[" + action.key + "] " + action.label, "  ", reset);
+            if (action.description != null && !action.description.isEmpty()) {
+                wrap(out, action.description, "      ", reset);
+            }
+            out.append('\n');
+        }
+        if (prompt != null && !prompt.isEmpty()) {
+            wrap(out, prompt, "", reset);
+            out.append("> ");
+        }
         if (ansi) out.append("\033[J");
         System.out.print(out);
         System.out.flush();
     }
 
-    private void row(StringBuilder out, String text, String prefix, String reset) {
-        int max = WIDTH - 4;
-        String value = text == null ? "" : text;
-        if (value.length() > max) value = value.substring(0, Math.max(0, max - 3)) + "...";
-        out.append(prefix).append('|').append(reset).append(' ').append(value)
-                .append(" ".repeat(Math.max(0, max - value.length()))).append(' ')
-                .append(prefix).append('|').append(reset).append('\n');
+    private void border(StringBuilder out, String color, String reset) {
+        out.append(color).append("=".repeat(WIDTH)).append(reset).append('\n');
+    }
+    private void section(StringBuilder out, String title, String color, String reset) {
+        out.append(color).append("--- ").append(title).append(" ")
+                .append("-".repeat(Math.max(0, WIDTH - title.length() - 5))).append(reset).append('\n');
+    }
+    private void row(StringBuilder out, String value, String color, String reset, boolean centered) {
+        if (!centered) { wrap(out, value, color, reset); return; }
+        String clean = value.length() > WIDTH ? value.substring(0, WIDTH) : value;
+        int left = Math.max(0, (WIDTH - clean.length()) / 2);
+        out.append(color).append(" ".repeat(left)).append(clean).append(reset).append('\n');
+    }
+    private void wrap(StringBuilder out, String value, String indent, String reset) {
+        int max = Math.max(20, WIDTH - indent.length());
+        String text = value == null ? "" : value;
+        for (String logicalLine : text.split("\\R", -1)) {
+            String remaining = logicalLine;
+            while (remaining.length() > max) {
+                int split = remaining.lastIndexOf(' ', max);
+                if (split < 1) split = max;
+                out.append(indent).append(remaining, 0, split).append(reset).append('\n');
+                remaining = remaining.substring(split).trim();
+            }
+            out.append(indent).append(remaining).append(reset).append('\n');
+        }
     }
 
-    private String colorBlocks() {
-        if (!ansi || !effectsEnabled) return "  [ CYAN ]" + "=".repeat((WIDTH - 16) / 2) + "[ VIOLET ]";
-        int segment = (WIDTH - 2) / 4;
-        return block("0;196;220", segment) + block("28;58;100", segment)
-                + block("126;63;170", segment) + block("211;135;18", WIDTH - 2 - segment * 3) + "\033[0m";
+    static final class Action {
+        final String key, label, description;
+        Action(String key, String label, String description) {
+            this.key = key; this.label = label; this.description = description;
+        }
     }
 
-    private String block(String rgb, int cells) { return "\033[48;2;" + rgb + "m" + " ".repeat(cells); }
+    static List<Action> actions(Action... values) {
+        List<Action> list = new ArrayList<>();
+        java.util.Collections.addAll(list, values);
+        return list;
+    }
 }

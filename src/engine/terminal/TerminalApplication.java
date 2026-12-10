@@ -4,6 +4,7 @@ import java.io.FileDescriptor;
 import java.io.FileOutputStream;
 import java.io.PrintStream;
 import java.nio.charset.StandardCharsets;
+import java.util.concurrent.atomic.AtomicReference;
 
 /** Starts the terminal-only game front end. */
 public final class TerminalApplication {
@@ -15,14 +16,32 @@ public final class TerminalApplication {
         keyboard.start();
         bindPrompts();
         if (keyboard.isRaw()) System.out.print("\033[?1049h\033[?25l\033[2J\033[H");
+        AtomicReference<TerminalGameSession> activeSession = new AtomicReference<>();
+        Thread shutdownSave = new Thread(() -> {
+            TerminalGameSession game = activeSession.get();
+            if (game != null) game.saveOnExit();
+        }, "CyberChronoFinalSave");
+        Runtime.getRuntime().addShutdownHook(shutdownSave);
         try {
             TerminalGameSession game = new TerminalGameSession();
+            activeSession.set(game);
+            game.setColorSupported(keyboard.isRaw());
             TerminalController controls = new TerminalController(keyboard, game, () -> running = false);
             new TerminalGameLoop(game, keyboard, controls, () -> running).run();
         } catch (Exception error) {
             System.err.println("Terminal UI gagal dimulai: " + error.getMessage());
             error.printStackTrace(System.err);
         } finally {
+            try {
+                Runtime.getRuntime().removeShutdownHook(shutdownSave);
+                TerminalGameSession game = activeSession.get();
+                if (game != null && game.hasActiveProfile()) {
+                    if (game.saveOnExit()) System.out.println("Progress tersimpan otomatis.");
+                    else System.out.println("Auto-save gagal. Progress terakhir mungkin belum tersimpan.");
+                }
+            } catch (IllegalStateException ignored) {
+                // JVM shutdown has started; the registered hook performs the final save.
+            }
             TerminalDialogs.bind(null);
             keyboard.close();
             System.out.print("\033[0m\033[?25h\033[?1049l\033[2J\033[H");

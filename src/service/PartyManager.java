@@ -65,6 +65,31 @@ public class PartyManager {
         SquadFormationHelper.replaceMember(activeParty, inactiveParty, slotIndex, newHero);
     }
 
+    /** Assigns only to the requested role-compatible slot; it never redirects a hero to another squad. */
+    public synchronized boolean assignHeroToSlot(int slotIndex, Hero hero) {
+        if (hero == null || slotIndex < 0 || slotIndex > 9) return false;
+        boolean activeSlot = slotIndex < 5;
+        if (hero.isVanguardEligible() != activeSlot) return false;
+        List<Hero> destination = activeSlot ? activeParty : inactiveParty;
+        int index = activeSlot ? slotIndex : slotIndex - 5;
+        if (index > destination.size()) return false; // Compact formations only allow the next open slot.
+        int oldIndex = destination.indexOf(hero);
+        if (oldIndex == index) return true;
+        if (oldIndex >= 0) {
+            if (index >= destination.size()) return false;
+            Hero previouslyActive = getActiveHero();
+            Collections.swap(destination, oldIndex, index);
+            activeIndex = Math.max(0, activeParty.indexOf(previouslyActive));
+            return true;
+        }
+        if (isInAnyParty(hero)) return false;
+        if (destination.size() >= (activeSlot ? MAX_PARTY_SIZE : MAX_INACTIVE_SIZE)) return false;
+        if (index == destination.size()) destination.add(hero);
+        else destination.set(index, hero);
+        invalidateInventoryCache();
+        return true;
+    }
+
     public boolean unequipSlot(int slotIndex) {
         if (slotIndex >= 0 && slotIndex < activeParty.size()) {
             if (activeParty.size() <= 1) return false; // Keep at least 1 Active DPS

@@ -6,33 +6,33 @@
 
 # Cyber-Chrono CLI
 
-Cyber-Chrono adalah game action RPG real-time yang dimainkan lewat terminal teks. Tampilan memakai panel teks yang mudah dibaca dan aksen warna ANSI opsional. CLI mengelola state game serta aksi menu sendiri; aplikasi tidak membuat jendela Swing atau menyimulasikan klik mouse.
+Cyber-Chrono adalah game action RPG real-time yang dimainkan lewat terminal. Setiap layar memakai informasi dan pilihan tindakan vertikal dalam Bahasa Indonesia. CLI mengelola state permainan sendiri tanpa Swing, klik sintetis, atau source GUI.
 
 ## Menjalankan
 
-Gunakan JDK 11 atau lebih baru, lalu jalankan `App` dari terminal interaktif. Jika dibuka dari Eclipse tanpa console, launcher akan membuka terminal PowerShell. File save tetap berada di folder `saves/`.
+Gunakan JDK 11 atau lebih baru, lalu jalankan `App` dari terminal interaktif. Jika dibuka dari Eclipse tanpa console, launcher membuka terminal PowerShell. Profil tersimpan di folder `saves/`.
 
-## Kontrol
+## Navigasi
 
-| Layar | Kontrol |
-| --- | --- |
-| Profil | `1`–`4` muat profil, `R` ganti nama, `D` hapus, `N` buat, `[`/`]` ganti halaman, `X` keluar |
-| Title | `Enter` atau `1` mulai, `2` atau `X` keluar |
-| Hub | `1` battle, `2` gacha, `3` party, `4` pengaturan, `5` train hero aktif |
-| Gacha | `1` satu pull, `2` sepuluh pull, `Esc` kembali |
-| Party | `1`–`0` pilih hero inventori, `G` ganti slot deployment, `E` pasang/lepas, `U` upgrade, `R` ganti nama, `D` dismiss, `P` recruit, `F` cari, `C` hapus pencarian, `N/L/V/Y` urutkan, `O` balik urutan, `[`/`]` halaman |
-| Battle | `WASD` bergerak, `Q` skill, `R` ultimate, `B` tantang boss, `1`–`5` ganti vanguard, `Esc` mundur |
-| Pengaturan | `1` toggle aksen warna terminal, `2` simpan, `3` ganti profil |
+- Daftar profil: pilih profil dengan `1`–`3`, buat profil dengan `4`, ganti halaman dengan `5`, atau keluar dengan `0`. Pilihan profil membuka halaman detail sebelum dapat dimuat, diganti namanya, atau dihapus.
+- Title: `1` mulai permainan, `2` pilih Commander lain, `3` keluar.
+- Command Hub: `1` Battle, `2` Kelola Party, `3` Summon Hero, `4` Pengaturan, `5` Simpan, `6` Ganti profil, `0` keluar.
+- Kelola Party: buka Formasi, Inventory, atau Rekrut Mercenary. Formasi meminta kelompok dan nomor slot; kandidat hanya berisi role yang sesuai. Inventory menampilkan lima Hero per halaman; detail Hero memuat posisi, statistik, biaya upgrade, dan tindakan.
+- Summon: biaya, saldo, peluang dasar, dan pity ditampilkan sebelum pull. Hasil summon muncul pada halaman terpisah.
+- Pengaturan: aksen warna terminal jika didukung, simpan permainan, ganti profil, dan bantuan kontrol.
+- Pada semua halaman, `0` kembali atau membatalkan sesuai konteks. Pilihan penting seperti hapus profil, dismiss Hero, upgrade, dan rekrut memiliki konfirmasi.
 
-Terminal interaktif menerima tombol secara langsung sehingga gerakan dan combat tetap real-time. Pada input yang dibaca per baris, tekan Enter setelah satu perintah menu atau satu tombol battle (`w`, `a`, `s`, `d`, `q`, `r`, atau `b`).
+## Battle
+
+Battle tetap real-time. Pada terminal interaktif, gunakan `W/A/S/D` untuk bergerak, `Q` untuk Skill, `R` untuk Ultimate, `1`–`5` untuk mengganti Vanguard, dan `Esc` untuk mundur. Terminal menampilkan HP, cooldown, daftar musuh, grid arena, party aktif, serta peringatan berwarna ketika Boss mengisi serangan. Halaman bantuan kontrol tersedia dari Pengaturan.
 
 ## Sistem permainan
 
-- Lima slot vanguard aktif dan lima slot support off-field. Hero Defender, Healer, dan Support memicu efek resonansi saat berada di luar arena.
-- Musuh mengejar secara real-time, collision damage, pergantian hero, skill, ultimate, creep wave, telegraph boss, progres stage, EXP, dan reward.
-- Roll gacha dasar memiliki peluang SSR 3%, SR 15%, dan R 82%. Setiap tarikan pity ke-10 yang belum SSR menjamin minimal SR (SSR 15%, SR 85%); tarikan ke-50 menjamin SSR.
-- Manajemen party mencakup recruit, equip, upgrade, rename, dismiss, pencarian, pengurutan, dan pagination.
-- Profil menyimpan mata uang, stage, pity, level serta EXP hero, dan indeks squad ke file `.save` lokal. Save dibaca dan divalidasi seluruhnya sebelum state profil aktif diganti.
+- Lima slot Vanguard dan lima slot Support off-field. Defender, Healer, dan Support memicu efek resonansi.
+- Musuh mengejar real-time, collision damage, pergantian hero, Skill, Ultimate, creep wave, Boss, progres stage, EXP, dan reward.
+- Peluang dasar Gacha: SSR 3%, SR 15%, R 82%. Pity ke-10 menjamin minimal SR; tarikan ke-50 menjamin SSR.
+- Kelola Hero dengan search, sort, pagination, recruit, equip, upgrade, rename, dan dismiss.
+- Save memuat saldo, stage, pity, level serta EXP, dan indeks squad. Seluruh data divalidasi sebelum profil aktif diganti.
 
 ## Struktur proyek
 
@@ -40,11 +40,11 @@ Terminal interaktif menerima tombol secara langsung sehingga gerakan dan combat 
 src/
 ├── App.java
 ├── engine/
+│   ├── GameInputState.java
 │   ├── GameState.java
-│   ├── combat/                 # Simulasi combat dan support resonance
-│   ├── handlers/GachaHandler.java
-│   └── terminal/               # Input, layar, menu, dan game loop CLI
-├── model/                      # Combatant, hero, skill, dan AI musuh
-└── service/                    # Profil, party, gacha, stage, dan save
-saves/                          # Profil commander lokal
+│   ├── combat/                 # Combat dan support resonance
+│   └── terminal/               # Halaman CLI, input, navigasi, dan game loop
+├── model/                      # Combatant, Hero, Skill, dan AI musuh
+└── service/                    # Profil, Party, Gacha, stage, dan save
+saves/                          # Profil Commander lokal
 ```

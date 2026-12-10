@@ -39,6 +39,11 @@ public class StageManager {
     public int getCreepsRequired() { return CREEPS_REQUIRED; }
     public boolean isBossActive() { return bossActive; }
 
+    public void restoreEncounterProgress(int defeated, boolean bossActive) {
+        this.creepsDefeated = Math.max(0, Math.min(CREEPS_REQUIRED, defeated));
+        this.bossActive = bossActive && this.creepsDefeated >= CREEPS_REQUIRED;
+    }
+
     public void setCurrentStage(int stage) {
         this.currentStage = Math.max(1, stage);
         resetStageEncounter();

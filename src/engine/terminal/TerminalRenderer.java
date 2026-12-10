@@ -5,5 +5,5 @@ package engine.terminal;
 final class TerminalRenderer {
     private final TerminalScreenRenderer screens;
     TerminalRenderer(boolean ansi) { screens = new TerminalScreenRenderer(ansi); }
-    void render(TerminalGameSession game, String controls) { screens.render(game, controls); }
+    void render(TerminalGameSession game) { screens.render(game); }
 }

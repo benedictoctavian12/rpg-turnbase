@@ -13,13 +13,16 @@ import java.io.InputStreamReader;
 import java.io.OutputStreamWriter;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.nio.file.StandardOpenOption;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 
 public class SaveManager {
     private static final String SAVE_DIR = "saves";
+    private static volatile String lastSaveError = "";
 
     public static class ProfileSummary {
         private final String name;
@@ -119,20 +122,33 @@ public class SaveManager {
     }
 
     public static boolean saveGame(PlayerProfile profile, PartyManager party, StageManager stage, GachaService gacha) {
-        ensureDirectory();
         String safeName = sanitizeProfileName(profile.getPlayerName());
-        if (safeName.isEmpty()) return false;
+        if (safeName.isEmpty()) {
+            lastSaveError = "Nama profil kosong atau tidak valid.";
+            return false;
+        }
 
-        File file = new File(SAVE_DIR, safeName + ".save");
-        File temp = new File(SAVE_DIR, safeName + ".save.tmp");
-        try (BufferedWriter writer = new BufferedWriter(
-                new OutputStreamWriter(new FileOutputStream(temp), StandardCharsets.UTF_8))) {
+        Path saveDirectory = new File(SAVE_DIR).toPath();
+        Path file = saveDirectory.resolve(safeName + ".save");
+        Path temp = null;
+        try {
+            Files.createDirectories(saveDirectory);
+            temp = Files.createTempFile(saveDirectory, safeName + ".", ".save.tmp");
+        } catch (IOException e) {
+            lastSaveError = describeSaveError(e, saveDirectory.toAbsolutePath().toString());
+            return false;
+        }
+
+        try (BufferedWriter writer = Files.newBufferedWriter(temp, StandardCharsets.UTF_8,
+                StandardOpenOption.WRITE, StandardOpenOption.TRUNCATE_EXISTING)) {
             StringBuilder headerSb = new StringBuilder(64);
             headerSb.append(safeName).append(';')
                     .append(profile.getCyberGems()).append(';')
                     .append(profile.getCredits()).append(';')
                     .append(stage.getCurrentStage()).append(';')
-                    .append(gacha.getPityCounter());
+                    .append(gacha.getPityCounter()).append(';')
+                    .append(stage.getCreepsDefeated()).append(';')
+                    .append(stage.isBossActive());
             writer.write(headerSb.toString());
             writer.newLine();
 
@@ -148,17 +164,31 @@ public class SaveManager {
             writer.write(buildSquadIndicesLine("SQUAD_INACTIVE", party.getInactiveParty(), owned));
             writer.newLine();
             try {
-                Files.move(temp.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING,
+                Files.move(temp, file, StandardCopyOption.REPLACE_EXISTING,
                         StandardCopyOption.ATOMIC_MOVE);
-            } catch (java.nio.file.AtomicMoveNotSupportedException ignored) {
-                Files.move(temp.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING);
+            } catch (IOException atomicMoveError) {
+                try {
+                    Files.move(temp, file, StandardCopyOption.REPLACE_EXISTING);
+                } catch (IOException replacementError) {
+                    replacementError.addSuppressed(atomicMoveError);
+                    throw replacementError;
+                }
             }
+            lastSaveError = "";
             return true;
         } catch (IOException e) {
-            try { Files.deleteIfExists(temp.toPath()); } catch (IOException ignored) { }
+            try { Files.deleteIfExists(temp); } catch (IOException ignored) { }
+            lastSaveError = describeSaveError(e, file.toAbsolutePath().toString());
             e.printStackTrace();
             return false;
         }
+    }
+
+    public static String getLastSaveError() { return lastSaveError; }
+
+    private static String describeSaveError(IOException error, String target) {
+        String detail = error.getMessage();
+        return "File: " + target + (detail == null || detail.isBlank() ? " (" + error.getClass().getSimpleName() + ")" : " - " + detail);
     }
 
     private static String buildSquadIndicesLine(String prefix, List<Hero> squad, List<Hero> owned) {
@@ -189,6 +219,11 @@ public class SaveManager {
             int credits = parseNonNegative(hData[2]);
             int savedStage = Math.max(1, Integer.parseInt(hData[3].trim()));
             int pity = parseNonNegative(hData[4]);
+            int savedCreepsDefeated = hData.length > 5 ? parseNonNegative(hData[5]) : 0;
+            boolean savedBossActive = hData.length > 6 && Boolean.parseBoolean(hData[6].trim());
+            if (hData.length > 6 && !"true".equalsIgnoreCase(hData[6].trim())
+                    && !"false".equalsIgnoreCase(hData[6].trim()))
+                throw new IllegalArgumentException("Invalid saved boss state");
             List<Hero> loadedHeroes = new ArrayList<>();
             List<Integer> savedActiveIndices = null;
             List<Integer> savedInactiveIndices = null;
@@ -227,6 +262,7 @@ public class SaveManager {
             for (Hero hero : loadedHeroes) profile.addHero(hero);
             party.loadFormation(active, inactive);
             stage.setCurrentStage(savedStage);
+            stage.restoreEncounterProgress(savedCreepsDefeated, savedBossActive);
             gacha.setPityCounter(pity);
             gacha.startNewBatch();
             party.invalidateInventoryCache();
