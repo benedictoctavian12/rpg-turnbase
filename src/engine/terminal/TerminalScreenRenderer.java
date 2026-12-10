@@ -1,6 +1,5 @@
 package engine.terminal;
 
-import engine.GameCanvas;
 import engine.GameState;
 
 /** Selects the text layout for the current original game screen. */
@@ -8,7 +7,8 @@ final class TerminalScreenRenderer {
     private final TerminalTextFrame frame;
     TerminalScreenRenderer(boolean ansi) { frame = new TerminalTextFrame(ansi); }
 
-    void render(GameCanvas game, String controls) {
+    void render(TerminalGameSession game, String controls) {
+        frame.setEffectsEnabled(game.isVfxEnabled());
         GameState state = game.getCurrentState();
         switch (state) {
             case PROFILE_SELECT: TerminalProfileView.show(frame, game); break;

@@ -1,6 +1,6 @@
 package engine.terminal;
 
-import engine.GameCanvas;
+import engine.combat.Arena;
 import model.characters.Hero;
 import model.npc.Enemy;
 
@@ -11,7 +11,7 @@ final class TerminalBattleView {
     private static final int MAP_W = 56, MAP_H = 15;
     private TerminalBattleView() { }
 
-    static void show(TerminalTextFrame frame, GameCanvas game) {
+    static void show(TerminalTextFrame frame, TerminalGameSession game) {
         Hero hero = game.getParty().getActiveHero();
         List<String> rows = new ArrayList<>();
         rows.add("STAGE " + game.getStage().getCurrentStage() + "    CREEPS " + game.getStage().getCreepsDefeated()
@@ -34,7 +34,7 @@ final class TerminalBattleView {
                 "WASD MOVE  |  Q SKILL  |  R ULTIMATE  |  B BOSS CHALLENGE  |  1-5 SWITCH  |  ESC RETREAT");
     }
 
-    private static List<String> arena(GameCanvas game, Hero hero) {
+    private static List<String> arena(TerminalGameSession game, Hero hero) {
         char[][] map = new char[MAP_H][MAP_W];
         for (char[] row : map) java.util.Arrays.fill(row, ' ');
         if (hero != null) put(map, hero.getX(), hero.getY(), '@');
@@ -51,14 +51,14 @@ final class TerminalBattleView {
     }
 
     private static void ring(char[][] map, float x, float y) {
-        int cx = (int) (x * (MAP_W - 1) / 1920), cy = (int) (y * (MAP_H - 1) / 1080);
+        int cx = (int) (x * (MAP_W - 1) / Arena.WIDTH), cy = (int) (y * (MAP_H - 1) / Arena.HEIGHT);
         for (int dy = -2; dy <= 2; dy++) for (int dx = -4; dx <= 4; dx++) {
             if (dx * dx + dy * dy >= 10 && dx * dx + dy * dy <= 18) set(map, cx + dx, cy + dy, 'o');
         }
     }
 
     private static void put(char[][] map, float x, float y, char token) {
-        set(map, (int) (x * (MAP_W - 1) / 1920), (int) (y * (MAP_H - 1) / 1080), token);
+        set(map, (int) (x * (MAP_W - 1) / Arena.WIDTH), (int) (y * (MAP_H - 1) / Arena.HEIGHT), token);
     }
 
     private static void set(char[][] map, int x, int y, char token) {

@@ -1,6 +1,5 @@
 package engine.terminal;
 
-import engine.GameCanvas;
 import model.characters.Hero;
 
 import java.util.ArrayList;
@@ -9,7 +8,7 @@ import java.util.List;
 final class TerminalGachaView {
     private TerminalGachaView() { }
 
-    static void show(TerminalTextFrame frame, GameCanvas game) {
+    static void show(TerminalTextFrame frame, TerminalGameSession game) {
         int pity = game.getGacha().getPityCounter();
         StringBuilder meter = new StringBuilder("SSR PITY [");
         for (int i = 0; i < 20; i++) meter.append(i < pity * 20 / 50 ? '#' : '.');
@@ -27,6 +26,7 @@ final class TerminalGachaView {
                 rows.add("  " + hero.getRarity() + "  " + hero.getName() + "  /  " + hero.getRole() + " - " + hero.getSubRole());
         } else rows.add("Belum ada summon pada sesi ini.");
         if (!game.getGachaNotice().isEmpty()) rows.add("NOTICE: " + game.getGachaNotice());
+        if (!game.getNotice().isEmpty()) rows.add(game.getNotice());
         frame.show("GACHA PORTAL", "Recruit and collect heroes for your squad", rows,
                 "1 PULL x1  |  2 PULL x10  |  ESC BACK TO HUB");
     }

@@ -68,10 +68,11 @@ public class PartyManager {
     public boolean unequipSlot(int slotIndex) {
         if (slotIndex >= 0 && slotIndex < activeParty.size()) {
             if (activeParty.size() <= 1) return false; // Keep at least 1 Active DPS
+            int selectedHeroIndex = activeIndex;
             activeParty.remove(slotIndex);
-            if (activeIndex >= activeParty.size()) {
-                activeIndex = Math.max(0, activeParty.size() - 1);
-            }
+            if (slotIndex < selectedHeroIndex) activeIndex = selectedHeroIndex - 1;
+            else if (slotIndex == selectedHeroIndex) activeIndex = Math.min(slotIndex, activeParty.size() - 1);
+            else activeIndex = selectedHeroIndex;
             return true;
         } else if (slotIndex >= 5 && (slotIndex - 5) < inactiveParty.size()) {
             inactiveParty.remove(slotIndex - 5);
@@ -109,11 +110,14 @@ public class PartyManager {
         if (profile == null || validateDismissHero(hero, profile.getOwnedHeroes()) != null) {
             return false;
         }
+        int removedActiveIndex = activeParty.indexOf(hero);
+        int selectedIndex = activeIndex;
         activeParty.remove(hero);
         inactiveParty.remove(hero);
-        if (activeIndex >= activeParty.size()) {
-            activeIndex = Math.max(0, activeParty.size() - 1);
-        }
+        if (removedActiveIndex >= 0 && removedActiveIndex < selectedIndex) activeIndex = selectedIndex - 1;
+        else if (removedActiveIndex == selectedIndex) activeIndex = Math.min(removedActiveIndex, activeParty.size() - 1);
+        else activeIndex = Math.min(selectedIndex, activeParty.size() - 1);
+        activeIndex = Math.max(0, activeIndex);
         if (profile.removeHero(hero)) {
             profile.addCredits(hero.getDismissRefund());
             invalidateInventoryCache();
@@ -239,6 +243,15 @@ public class PartyManager {
         inactiveParty.clear();
         activeIndex = 0;
         searchQuery = "";
+        inventoryCacheDirty = true;
+    }
+
+    public synchronized void loadFormation(List<Hero> active, List<Hero> inactive) {
+        activeParty.clear();
+        inactiveParty.clear();
+        if (active != null) for (Hero hero : active) addHeroToParty(hero);
+        if (inactive != null) for (Hero hero : inactive) addHeroToParty(hero);
+        activeIndex = 0;
         inventoryCacheDirty = true;
     }
 

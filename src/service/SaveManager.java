@@ -12,6 +12,8 @@ import java.io.IOException;
 import java.io.InputStreamReader;
 import java.io.OutputStreamWriter;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
@@ -122,8 +124,9 @@ public class SaveManager {
         if (safeName.isEmpty()) return false;
 
         File file = new File(SAVE_DIR, safeName + ".save");
+        File temp = new File(SAVE_DIR, safeName + ".save.tmp");
         try (BufferedWriter writer = new BufferedWriter(
-                new OutputStreamWriter(new FileOutputStream(file), StandardCharsets.UTF_8))) {
+                new OutputStreamWriter(new FileOutputStream(temp), StandardCharsets.UTF_8))) {
             StringBuilder headerSb = new StringBuilder(64);
             headerSb.append(safeName).append(';')
                     .append(profile.getCyberGems()).append(';')
@@ -144,8 +147,15 @@ public class SaveManager {
             writer.newLine();
             writer.write(buildSquadIndicesLine("SQUAD_INACTIVE", party.getInactiveParty(), owned));
             writer.newLine();
+            try {
+                Files.move(temp.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING,
+                        StandardCopyOption.ATOMIC_MOVE);
+            } catch (java.nio.file.AtomicMoveNotSupportedException ignored) {
+                Files.move(temp.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING);
+            }
             return true;
         } catch (IOException e) {
+            try { Files.deleteIfExists(temp.toPath()); } catch (IOException ignored) { }
             e.printStackTrace();
             return false;
         }
@@ -175,17 +185,11 @@ public class SaveManager {
             if (header == null) return false;
             String[] hData = header.split(";");
             if (hData.length < 5) return false;
-
-            profile.setPlayerName(safeName);
-            profile.setGems(Integer.parseInt(hData[1].trim()));
-            profile.setCredits(Integer.parseInt(hData[2].trim()));
-            stage.setCurrentStage(Integer.parseInt(hData[3].trim()));
-            gacha.setPityCounter(Integer.parseInt(hData[4].trim()));
-            gacha.startNewBatch();
-
-            profile.getOwnedHeroes().clear();
-            party.resetForProfileLoad();
-
+            int gems = parseNonNegative(hData[1]);
+            int credits = parseNonNegative(hData[2]);
+            int savedStage = Math.max(1, Integer.parseInt(hData[3].trim()));
+            int pity = parseNonNegative(hData[4]);
+            List<Hero> loadedHeroes = new ArrayList<>();
             List<Integer> savedActiveIndices = null;
             List<Integer> savedInactiveIndices = null;
 
@@ -193,43 +197,65 @@ public class SaveManager {
             while ((line = reader.readLine()) != null) {
                 if (line.startsWith("HERO;")) {
                     Hero h = HeroSaveSerializer.deserializeHero(line);
-                    profile.addHero(h);
+                    loadedHeroes.add(h);
                 } else if (line.startsWith("SQUAD_ACTIVE")) {
+                    if (savedActiveIndices != null) throw new IllegalArgumentException("Duplicate SQUAD_ACTIVE");
                     savedActiveIndices = parseSquadIndices(line);
                 } else if (line.startsWith("SQUAD_INACTIVE")) {
+                    if (savedInactiveIndices != null) throw new IllegalArgumentException("Duplicate SQUAD_INACTIVE");
                     savedInactiveIndices = parseSquadIndices(line);
                 }
             }
-
-            List<Hero> owned = profile.getOwnedHeroes();
+            List<Hero> active = new ArrayList<>(), inactive = new ArrayList<>();
+            java.util.Set<Integer> seenIndices = new java.util.HashSet<>();
+            List<Hero> owned = loadedHeroes;
             if (savedActiveIndices != null || savedInactiveIndices != null) {
-                if (savedActiveIndices != null) {
-                    for (int idx : savedActiveIndices) {
-                        if (idx >= 0 && idx < owned.size()) party.addHeroToParty(owned.get(idx));
-                    }
-                }
-                if (savedInactiveIndices != null) {
-                    for (int idx : savedInactiveIndices) {
-                        if (idx >= 0 && idx < owned.size()) party.addHeroToParty(owned.get(idx));
-                    }
-                }
-                if (party.getActiveParty().isEmpty()) {
-                    for (Hero h : owned) {
-                        if (h.isVanguardEligible() && party.addHeroToParty(h)) break;
-                    }
-                }
+                collectFormation(savedActiveIndices, owned, active, inactive, seenIndices);
+                collectFormation(savedInactiveIndices, owned, active, inactive, seenIndices);
+                if (active.isEmpty()) for (Hero hero : owned) if (hero.isVanguardEligible()) { active.add(hero); break; }
             } else {
                 // Backward-compatible auto-fill for legacy .save files
-                for (Hero h : owned) {
-                    party.addHeroToParty(h);
-                }
+                for (Hero hero : owned) (hero.isVanguardEligible() && active.size() < PartyManager.MAX_PARTY_SIZE
+                        ? active : inactive).add(hero);
             }
+
+            // Commit only after every record and formation index has parsed successfully.
+            profile.setPlayerName(safeName);
+            profile.setGems(gems);
+            profile.setCredits(credits);
+            profile.getOwnedHeroes().clear();
+            for (Hero hero : loadedHeroes) profile.addHero(hero);
+            party.loadFormation(active, inactive);
+            stage.setCurrentStage(savedStage);
+            gacha.setPityCounter(pity);
+            gacha.startNewBatch();
             party.invalidateInventoryCache();
             return true;
         } catch (Exception e) {
             e.printStackTrace();
             return false;
         }
+    }
+
+    private static int parseNonNegative(String value) {
+        int parsed = Integer.parseInt(value.trim());
+        if (parsed < 0) throw new IllegalArgumentException("Negative save value");
+        return parsed;
+    }
+
+    private static void collectFormation(List<Integer> indices, List<Hero> owned,
+                                         List<Hero> active, List<Hero> inactive,
+                                         java.util.Set<Integer> seenIndices) {
+        if (indices == null) return;
+        for (int idx : indices) {
+            if (idx < 0 || idx >= owned.size()) throw new IllegalArgumentException("Invalid squad hero index: " + idx);
+            if (!seenIndices.add(idx)) continue;
+            Hero hero = owned.get(idx);
+            // Classify by role so older malformed squad lines cannot deploy support units as vanguards.
+            (hero.isVanguardEligible() ? active : inactive).add(hero);
+        }
+        if (active.size() > PartyManager.MAX_PARTY_SIZE || inactive.size() > PartyManager.MAX_INACTIVE_SIZE)
+            throw new IllegalArgumentException("Squad exceeds supported size");
     }
 
     private static List<Integer> parseSquadIndices(String line) {
@@ -290,11 +316,13 @@ public class SaveManager {
             return false;
         }
 
-        if (!oldFile.delete()) {
-            tempFile.delete();
+        try {
+            Files.move(tempFile.toPath(), targetFile.toPath(), StandardCopyOption.REPLACE_EXISTING);
+            return true;
+        } catch (IOException e) {
+            try { Files.deleteIfExists(tempFile.toPath()); } catch (IOException ignored) { }
             return false;
         }
-        return tempFile.renameTo(targetFile);
     }
 
     public static boolean deleteProfile(String username) {

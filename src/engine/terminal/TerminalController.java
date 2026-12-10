@@ -1,24 +1,24 @@
 package engine.terminal;
 
 import engine.GameState;
-import engine.InputHandler;
+import engine.GameInputState;
 
 /** Translates terminal input into menu actions and the original game input state. */
 final class TerminalController {
     private final TerminalKeyboard keyboard;
-    private final InputHandler input;
+    private final GameInputState input;
+    private final TerminalGameSession game;
     private final Runnable exit;
-    private final TerminalPointer pointer;
     private final TerminalMenuActions menus;
     private final TerminalBattleControls battle;
     private final StringBuilder line = new StringBuilder();
 
-    TerminalController(TerminalKeyboard keyboard, InputHandler input, Runnable exit) {
+    TerminalController(TerminalKeyboard keyboard, TerminalGameSession game, Runnable exit) {
         this.keyboard = keyboard;
-        this.input = input;
+        this.game = game;
+        this.input = game.getInput();
         this.exit = exit;
-        pointer = new TerminalPointer(input);
-        menus = new TerminalMenuActions(pointer, exit);
+        menus = new TerminalMenuActions(game, exit);
         battle = new TerminalBattleControls(input);
     }
 
@@ -56,22 +56,33 @@ final class TerminalController {
     String controlHint(GameState state) {
         return state == GameState.BATTLE
                 ? "WASD move | Q skill | R ultimate | B boss | 1-5 switch | ESC retreat | X exit"
-                : "Arrow keys navigate | number/letter keys run menu actions | ENTER select | ESC back | X exit";
+                : "Number/letter shortcuts run menu actions | ENTER select | ESC back | X exit";
     }
 
     private boolean handleCommand(String command, GameState state) {
-        if (command.isEmpty()) return false;
         if (state == GameState.PARTY && input.isTextInputActive()) {
-            if ("enter".equals(command) || "select".equals(command) || "escape".equals(command)) {
+            if (command.isEmpty() || "enter".equals(command) || "select".equals(command) || "escape".equals(command)) {
                 input.setTextInputActive(false); return true;
             }
             if ("backspace".equals(command)) { input.deleteTerminalText(); return true; }
             for (int i = 0; i < command.length(); i++) input.appendTerminalText(command.charAt(i));
             return true;
         }
+        if (state == GameState.BATTLE && command.length() > 1) {
+            boolean changed = false;
+            for (int i = 0; i < command.length(); i++) changed |= handleKey(command.charAt(i), state);
+            return changed;
+        }
+        if (command.isEmpty()) {
+            if (state == GameState.TITLE || state == GameState.VICTORY || state == GameState.GAME_OVER) {
+                return handleKey('\n', state);
+            }
+            if (state == GameState.PROFILE_SELECT) return false;
+            return menus.handle('\n', state);
+        }
         if (command.length() == 1) return handleKey(command.charAt(0), state);
         switch (command) {
-            case "enter": case "select": pointer.click(); return true;
+            case "enter": case "select": return menus.handle('\n', state);
             case "up": return move(0, -1);
             case "down": return move(0, 1);
             case "left": return move(-1, 0);
@@ -101,22 +112,24 @@ final class TerminalController {
         case 'j': case TerminalKeyboard.DOWN: return move(0, 1);
         case 'h': case TerminalKeyboard.LEFT: return move(-1, 0);
         case 'l': case TerminalKeyboard.RIGHT: return move(1, 0);
-            case '\n': case '\r': case ' ': pointer.click(); return true;
+            case '\n': case '\r': case ' ': return menus.handle(key, state);
             default: return false;
         }
     }
 
     private boolean back(GameState state) {
         if (state == GameState.BATTLE) { input.escPressed = true; return true; }
-        if (state == GameState.PARTY || state == GameState.GACHA || state == GameState.SETTINGS) {
-            pointer.clickVirtual(1680, 57); return true;
-        }
+        if (state == GameState.PARTY || state == GameState.GACHA || state == GameState.SETTINGS) { game.transition(GameState.LOBBY); return true; }
         if (state == GameState.VICTORY || state == GameState.GAME_OVER) {
-            pointer.clickVirtual(960, 752); return true;
+            game.returnToHub(); return true;
         }
-        exit.run();
+        if (state == GameState.PROFILE_SELECT) exit.run();
+        else game.transition(GameState.LOBBY);
         return true;
     }
 
-    private boolean move(int dx, int dy) { pointer.move(dx, dy); return true; }
+    private boolean move(int dx, int dy) {
+        if (game.getCurrentState() == GameState.PARTY) game.setSelectedSlot(game.getSelectedSlot() + (dy < 0 ? -1 : dy > 0 ? 1 : 0));
+        return true;
+    }
 }

@@ -114,7 +114,12 @@ final class TerminalKeyboard implements AutoCloseable {
         try {
             while (!closed.get()) {
                 int key = keys.take();
-                if (key == EOF || key == 27) {
+                if (key == EOF) {
+                    keys.offerFirst(EOF);
+                    System.out.println();
+                    return null;
+                }
+                if (key == 27) {
                     System.out.println();
                     return null;
                 }
@@ -153,7 +158,12 @@ final class TerminalKeyboard implements AutoCloseable {
         try {
             while (!closed.get()) {
                 int key = keys.take();
-                if (key == EOF || key == 27) {
+                if (key == EOF) {
+                    keys.offerFirst(EOF);
+                    System.out.println();
+                    return 0;
+                }
+                if (key == 27) {
                     System.out.println();
                     return 0;
                 }

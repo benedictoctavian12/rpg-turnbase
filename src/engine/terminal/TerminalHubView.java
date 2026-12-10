@@ -1,6 +1,5 @@
 package engine.terminal;
 
-import engine.GameCanvas;
 import model.characters.Hero;
 
 import java.util.ArrayList;
@@ -18,7 +17,7 @@ final class TerminalHubView {
                 ""), "ENTER OR 1 START  |  2 / X EXIT");
     }
 
-    static void lobby(TerminalTextFrame frame, GameCanvas game) {
+    static void lobby(TerminalTextFrame frame, TerminalGameSession game) {
         Hero lead = game.getParty().getActiveHero();
         List<String> rows = new ArrayList<>();
         rows.add("COMMANDER  " + game.getProfile().getPlayerName() + "     STAGE " + game.getStage().getCurrentStage());

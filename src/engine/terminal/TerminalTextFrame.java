@@ -8,8 +8,10 @@ final class TerminalTextFrame {
             Math.max(76, TerminalDimensions.setting("CYBER_COLUMNS", "cyber.columns",
                     TerminalDimensions.discover(System.console() != null)[0]) - 2));
     private final boolean ansi;
+    private boolean effectsEnabled = true;
 
     TerminalTextFrame(boolean ansi) { this.ansi = ansi; }
+    void setEffectsEnabled(boolean enabled) { effectsEnabled = enabled; }
 
     void show(String title, String subtitle, List<String> rows, String footer) {
         String cyan = ansi ? "\033[96m" : "", reset = ansi ? "\033[0m" : "";
@@ -43,7 +45,7 @@ final class TerminalTextFrame {
     }
 
     private String colorBlocks() {
-        if (!ansi) return "  [ CYAN ]" + "=".repeat((WIDTH - 16) / 2) + "[ VIOLET ]";
+        if (!ansi || !effectsEnabled) return "  [ CYAN ]" + "=".repeat((WIDTH - 16) / 2) + "[ VIOLET ]";
         int segment = (WIDTH - 2) / 4;
         return block("0;196;220", segment) + block("28;58;100", segment)
                 + block("126;63;170", segment) + block("211;135;18", WIDTH - 2 - segment * 3) + "\033[0m";

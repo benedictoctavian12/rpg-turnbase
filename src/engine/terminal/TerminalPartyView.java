@@ -1,9 +1,7 @@
 package engine.terminal;
 
-import engine.GameCanvas;
 import model.characters.Hero;
 import service.PartyManager;
-import view.screen.PartyScreen;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -11,7 +9,7 @@ import java.util.List;
 final class TerminalPartyView {
     private TerminalPartyView() { }
 
-    static void show(TerminalTextFrame frame, GameCanvas game) {
+    static void show(TerminalTextFrame frame, TerminalGameSession game) {
         PartyManager party = game.getParty();
         List<String> rows = new ArrayList<>();
         rows.add("GEMS " + game.getProfile().getCyberGems() + "    CREDITS " + game.getProfile().getCredits()
@@ -22,11 +20,11 @@ final class TerminalPartyView {
         addSlots(rows, party.getInactiveParty(), "S");
         rows.add("");
         rows.add("INVENTORY  //  SEARCH: " + (party.getSearchQuery().isEmpty() ? "(none)" : party.getSearchQuery())
-                + "  //  PAGE " + (PartyScreen.inventoryPage + 1));
-        rows.add("DEPLOY TARGET SLOT: " + (PartyScreen.selectedActiveSlot < 5
-                ? "ACTIVE " + (PartyScreen.selectedActiveSlot + 1) : "SUPPORT " + (PartyScreen.selectedActiveSlot - 4)));
+                + "  //  PAGE " + (game.getInventoryPage() + 1));
+        rows.add("DEPLOY TARGET SLOT: " + (game.getSelectedSlot() < 5
+                ? "ACTIVE " + (game.getSelectedSlot() + 1) : "SUPPORT " + (game.getSelectedSlot() - 4)));
         List<Hero> inventory = party.getFilteredAndSortedHeroes(game.getProfile().getOwnedHeroes());
-        int first = PartyScreen.inventoryPage * 10;
+        int first = game.getInventoryPage() * 10;
         for (int i = 0; i < 10; i++) {
             int index = first + i;
             if (index >= inventory.size()) break;
@@ -36,7 +34,8 @@ final class TerminalPartyView {
                     + "  HP " + hero.getCurrentHp() + "/" + hero.getMaxHp()
                     + (party.isInAnyParty(hero) ? "  <IN SQUAD>" : ""));
         }
-        Hero selected = PartyScreen.selectedHero;
+        Hero selected = game.getSelectedHero();
+        if (!game.getNotice().isEmpty()) rows.add("NOTICE: " + game.getNotice());
         rows.add("");
         rows.add(selected == null ? "SELECTED HERO: none" : "SELECTED: " + TerminalHubView.hero(selected)
                 + "  NEXT UPGRADE " + selected.getUpgradeCost() + " CREDITS");

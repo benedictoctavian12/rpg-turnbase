@@ -4,7 +4,6 @@ import model.characters.Hero;
 import service.GachaService;
 import service.PartyManager;
 import service.PlayerProfile;
-import view.screen.GachaScreen;
 
 public class GachaHandler {
     private String lastNotice = "";
@@ -25,7 +24,6 @@ public class GachaHandler {
             party.addHeroToParty(last);
         }
         party.invalidateInventoryCache();
-        GachaScreen.triggerSummonAnimation();
         if (count == 1 && last != null) {
             lastNotice = "Berhasil Summon 1x: " + last.getName() + " [" + last.getRarity() + " - " + last.getRole() + "]!";
         } else if (count > 1) {

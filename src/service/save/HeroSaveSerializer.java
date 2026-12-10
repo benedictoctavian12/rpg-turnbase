@@ -19,7 +19,9 @@ public class HeroSaveSerializer {
           .append(h.getLevel()).append(';')
           .append(h.getMaxHp()).append(';')
           .append(h.getBaseAttack()).append(';')
-          .append(h.getBaseDefense());
+          .append(h.getBaseDefense()).append(';')
+          .append(h.getCurrentExp()).append(';')
+          .append(h.getExpToNextLevel());
         return sb.toString();
     }
 
@@ -55,6 +57,9 @@ public class HeroSaveSerializer {
 
         for (int lv = 1; lv < level; lv++) {
             h.levelUpManual();
+        }
+        if (d.length >= 12) {
+            h.restoreProgress(Integer.parseInt(d[10].trim()), Integer.parseInt(d[11].trim()));
         }
         return h;
     }

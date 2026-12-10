@@ -2,8 +2,6 @@ package model.characters;
 
 import model.characters.skills.SupportSkillExecutor;
 import model.npc.Enemy;
-import view.component.DamageText;
-import view.component.VFXEffect;
 
 import java.util.List;
 
@@ -14,7 +12,7 @@ public final class Support extends Hero {
     }
 
     @Override
-    public boolean tryTriggerResonance(Hero vanguard, List<VFXEffect> vfxList, List<DamageText> damageTexts) {
+    public boolean tryTriggerResonance(Hero vanguard) {
         if (vanguard == null || !vanguard.isAlive() || getSkillCdCurrent() > 0) return false;
         if ("Chronomancer".equals(getSubRole())) {
             if (vanguard.getSkillCdCurrent() <= 0 && vanguard.getUltCdCurrent() <= 0) return false;
@@ -22,7 +20,7 @@ public final class Support extends Hero {
             if (vanguard.getBonusAtkTimer() > 0) return false;
         }
         resetSkillCooldown();
-        SupportSkillExecutor.executeResonance(this, vanguard, vfxList, damageTexts);
+        SupportSkillExecutor.executeResonance(this, vanguard);
         return true;
     }
 

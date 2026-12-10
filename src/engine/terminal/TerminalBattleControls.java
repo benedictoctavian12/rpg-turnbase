@@ -1,12 +1,12 @@
 package engine.terminal;
 
-import engine.InputHandler;
+import engine.GameInputState;
 
 /** Applies movement and combat action keys with short repeat windows for raw terminals. */
 final class TerminalBattleControls {
-    private final InputHandler input;
+    private final GameInputState input;
     private long movementUntil, actionUntil;
-    TerminalBattleControls(InputHandler input) { this.input = input; }
+    TerminalBattleControls(GameInputState input) { this.input = input; }
 
     boolean handle(int key) {
         long now = System.nanoTime();

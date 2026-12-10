@@ -1,26 +1,13 @@
 package engine.terminal;
 
-import engine.GameCanvas;
-import engine.InputHandler;
-import model.characters.Attacker;
-import model.characters.Hero;
-import service.GachaService;
-import service.PartyManager;
-import service.PlayerProfile;
-import service.StageManager;
-
-import javax.swing.SwingUtilities;
 import java.io.FileDescriptor;
 import java.io.FileOutputStream;
 import java.io.PrintStream;
 import java.nio.charset.StandardCharsets;
-import java.util.concurrent.atomic.AtomicReference;
 
-/** Starts the terminal front end while keeping the original Swing screens available. */
+/** Starts the terminal-only game front end. */
 public final class TerminalApplication {
-    private static final int WIDTH = 1280, HEIGHT = 720;
     private final TerminalKeyboard keyboard = new TerminalKeyboard();
-    private final InputHandler input = new InputHandler();
     private volatile boolean running = true;
 
     public void run() {
@@ -29,9 +16,9 @@ public final class TerminalApplication {
         bindPrompts();
         if (keyboard.isRaw()) System.out.print("\033[?1049h\033[?25l\033[2J\033[H");
         try {
-            GameCanvas canvas = createCanvas();
-            TerminalController controls = new TerminalController(keyboard, input, () -> running = false);
-            new TerminalGameLoop(canvas, keyboard, controls, () -> running).run();
+            TerminalGameSession game = new TerminalGameSession();
+            TerminalController controls = new TerminalController(keyboard, game, () -> running = false);
+            new TerminalGameLoop(game, keyboard, controls, () -> running).run();
         } catch (Exception error) {
             System.err.println("Terminal UI gagal dimulai: " + error.getMessage());
             error.printStackTrace(System.err);
@@ -68,20 +55,4 @@ public final class TerminalApplication {
         System.setErr(new PrintStream(new FileOutputStream(FileDescriptor.err), true, StandardCharsets.UTF_8));
     }
 
-    private GameCanvas createCanvas() throws Exception {
-        AtomicReference<GameCanvas> result = new AtomicReference<>();
-        SwingUtilities.invokeAndWait(() -> {
-            PlayerProfile profile = new PlayerProfile("Commander");
-            PartyManager party = new PartyManager();
-            StageManager stage = new StageManager();
-            GachaService gacha = new GachaService();
-            Hero starter = new Attacker("HERO_STARTER", "Dawn Blade Dancer", "SR", "Blade Dancer", 1600, 180, 50);
-            profile.addHero(starter);
-            party.addHeroToParty(starter);
-            GameCanvas canvas = new GameCanvas(party, stage, profile, gacha, input);
-            canvas.setSize(WIDTH, HEIGHT);
-            result.set(canvas);
-        });
-        return result.get();
-    }
 }
