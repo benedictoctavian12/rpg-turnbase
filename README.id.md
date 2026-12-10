@@ -14,7 +14,7 @@ Gunakan JDK 11 atau lebih baru, lalu jalankan `App` dari terminal interaktif. Ji
 
 ## Navigasi
 
-- Daftar profil: pilih profil dengan `1`–`3`, buat profil dengan `4`, ganti halaman dengan `5`, atau keluar dengan `0`. Pilihan profil membuka halaman detail sebelum dapat dimuat, diganti namanya, atau dihapus.
+- Daftar profil: pilih profil dengan `1`–`2`, buat profil dengan `4`, ganti halaman dengan `5`, atau keluar dengan `0`. Pilihan profil membuka halaman detail sebelum dapat dimuat, diganti namanya, atau dihapus.
 - Title: `1` mulai permainan, `2` pilih Commander lain, `3` keluar.
 - Command Hub: `1` Battle, `2` Kelola Party, `3` Summon Hero, `4` Pengaturan, `5` Simpan, `6` Ganti profil, `0` keluar.
 - Kelola Party: buka Formasi, Inventory, atau Rekrut Mercenary. Formasi meminta kelompok dan nomor slot; kandidat hanya berisi role yang sesuai. Inventory menampilkan lima Hero per halaman; detail Hero memuat posisi, statistik, biaya upgrade, dan tindakan.
@@ -32,7 +32,8 @@ Battle tetap real-time. Pada terminal interaktif, gunakan `W/A/S/D` untuk berger
 - Musuh mengejar real-time, collision damage, pergantian hero, Skill, Ultimate, creep wave, Boss, progres stage, EXP, dan reward.
 - Peluang dasar Gacha: SSR 3%, SR 15%, R 82%. Pity ke-10 menjamin minimal SR; tarikan ke-50 menjamin SSR.
 - Kelola Hero dengan search, sort, pagination, recruit, equip, upgrade, rename, dan dismiss.
-- Save memuat saldo, stage, pity, level serta EXP, dan indeks squad. Seluruh data divalidasi sebelum profil aktif diganti.
+- Save otomatis menulis perubahan yang belum tersimpan tiap 15 detik dan saat aplikasi keluar normal. Format v2 memakai checksum dan backup `.bak`; format save lama dimigrasikan saat save berikutnya. Jika file utama rusak, loader mencoba memulihkan backup.
+- Save mencakup saldo, stage, progress creep, pity, level/EXP, formasi, dan Vanguard aktif. HP sementara, posisi, cooldown, I-frame, serta buff direset saat profil dimuat. Jika keluar saat melawan Boss, Boss muncul kembali dengan HP penuh pada stage yang sama.
 
 ## Struktur proyek
 

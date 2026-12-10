@@ -62,7 +62,7 @@ public class PartyManager {
     }
 
     public void replacePartyMember(int slotIndex, Hero newHero) {
-        SquadFormationHelper.replaceMember(activeParty, inactiveParty, slotIndex, newHero);
+        assignHeroToSlot(slotIndex, newHero);
     }
 
     /** Assigns only to the requested role-compatible slot; it never redirects a hero to another squad. */
@@ -132,23 +132,23 @@ public class PartyManager {
     }
 
     public boolean dismissHero(Hero hero, PlayerProfile profile) {
-        if (profile == null || validateDismissHero(hero, profile.getOwnedHeroes()) != null) {
+        if (profile == null || !profile.getOwnedHeroes().contains(hero)
+                || validateDismissHero(hero, profile.getOwnedHeroes()) != null) {
             return false;
         }
+        int refund = hero.getDismissRefund();
         int removedActiveIndex = activeParty.indexOf(hero);
         int selectedIndex = activeIndex;
+        if (!profile.removeHero(hero)) return false;
         activeParty.remove(hero);
         inactiveParty.remove(hero);
         if (removedActiveIndex >= 0 && removedActiveIndex < selectedIndex) activeIndex = selectedIndex - 1;
         else if (removedActiveIndex == selectedIndex) activeIndex = Math.min(removedActiveIndex, activeParty.size() - 1);
         else activeIndex = Math.min(selectedIndex, activeParty.size() - 1);
         activeIndex = Math.max(0, activeIndex);
-        if (profile.removeHero(hero)) {
-            profile.addCredits(hero.getDismissRefund());
-            invalidateInventoryCache();
-            return true;
-        }
-        return false;
+        profile.addCredits(refund);
+        invalidateInventoryCache();
+        return true;
     }
 
     public boolean upgradeHero(Hero hero, PlayerProfile profile) {
@@ -272,11 +272,20 @@ public class PartyManager {
     }
 
     public synchronized void loadFormation(List<Hero> active, List<Hero> inactive) {
+        loadFormation(active, inactive, 0);
+    }
+
+    public synchronized void loadFormation(List<Hero> active, List<Hero> inactive, int selectedActiveIndex) {
         activeParty.clear();
         inactiveParty.clear();
         if (active != null) for (Hero hero : active) addHeroToParty(hero);
         if (inactive != null) for (Hero hero : inactive) addHeroToParty(hero);
-        activeIndex = 0;
+        activeIndex = activeParty.isEmpty() ? 0 : Math.max(0, Math.min(selectedActiveIndex, activeParty.size() - 1));
+        if (!activeParty.isEmpty() && !activeParty.get(activeIndex).isAlive()) {
+            for (int i = 0; i < activeParty.size(); i++) {
+                if (activeParty.get(i).isAlive()) { activeIndex = i; break; }
+            }
+        }
         inventoryCacheDirty = true;
     }
 

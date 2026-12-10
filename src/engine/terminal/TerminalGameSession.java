@@ -19,6 +19,7 @@ import service.StageManager;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.UUID;
 
 /** Headless game state and simulation owned by the terminal application. */
 public final class TerminalGameSession {
@@ -45,6 +46,9 @@ public final class TerminalGameSession {
     private boolean colorSupported;
     private boolean profileActive;
     private boolean autoSaveFailed;
+    private boolean unsavedChanges;
+    private boolean lastMutationRolledBack;
+    private String persistenceError = "";
     private int lastGachaCost;
     private String battleNotice = "";
     private long battleNoticeUntil;
@@ -59,29 +63,80 @@ public final class TerminalGameSession {
         } else EnemyCombatProcessor.spawnCreepWave(enemies, stage.getCurrentStage());
     }
 
-    boolean autoSave() {
+    synchronized boolean autoSave() {
         if (!profileActive || page == TerminalPage.PROFILE_LIST || page == TerminalPage.PROFILE_DETAIL
                 || page == TerminalPage.PROFILE_DELETE_CONFIRM) return false;
+        if (!unsavedChanges) return false;
+        boolean previousFailure = autoSaveFailed;
+        boolean previousUnsaved = unsavedChanges;
         boolean saved = SaveManager.saveGame(profile, party, stage, gacha);
         autoSaveFailed = !saved;
+        unsavedChanges = !saved;
+        persistenceError = saved ? "" : SaveManager.getLastSaveError();
         if (saved) refreshProfiles();
-        return true;
+        return previousFailure != autoSaveFailed || previousUnsaved != unsavedChanges;
     }
 
-    boolean saveOnExit() {
+    synchronized boolean saveOnExit() {
         if (!profileActive) return false;
         boolean saved = SaveManager.saveGame(profile, party, stage, gacha);
         autoSaveFailed = !saved;
+        unsavedChanges = !saved;
+        persistenceError = saved ? "" : SaveManager.getLastSaveError();
         if (saved) refreshProfiles();
         return saved;
     }
 
     String getAutoSaveStatus() {
-        return autoSaveFailed ? "Auto-save gagal: " + SaveManager.getLastSaveError() : "Aktif - otomatis tiap 15 detik.";
+        if (autoSaveFailed) return "Auto-save gagal: " + persistenceError;
+        return unsavedChanges ? "Perubahan belum tersimpan - mencoba lagi otomatis." : "Tersimpan - auto-save memeriksa perubahan tiap 15 detik.";
     }
     boolean hasActiveProfile() { return profileActive; }
 
-    void updateState() {
+    private synchronized boolean persistCurrent() {
+        unsavedChanges = true;
+        boolean saved = SaveManager.saveGame(profile, party, stage, gacha);
+        autoSaveFailed = !saved;
+        unsavedChanges = !saved;
+        persistenceError = saved ? "" : SaveManager.getLastSaveError();
+        if (saved) refreshProfiles();
+        return saved;
+    }
+
+    private synchronized boolean persistMutation() {
+        lastMutationRolledBack = false;
+        String selectedHeroId = selectedHero == null ? null : selectedHero.getId();
+        boolean saved = persistCurrent();
+        if (saved) return true;
+        String failedReason = persistenceError;
+        if (SaveManager.profileExists(profile.getPlayerName())
+                && SaveManager.loadGame(profile.getPlayerName(), profile, party, stage, gacha)) {
+            lastMutationRolledBack = true;
+            autoSaveFailed = true;
+            unsavedChanges = true;
+            persistenceError = failedReason;
+            selectedHero = findHeroById(selectedHeroId);
+            if (selectedHero == null) selectedHero = party.getActiveHero();
+            spawnCreeps();
+            refreshProfiles();
+        }
+        return false;
+    }
+
+    private Hero findHeroById(String id) {
+        if (id == null) return null;
+        for (Hero hero : profile.getOwnedHeroes()) if (id.equals(hero.getId())) return hero;
+        return null;
+    }
+
+    private String mutationSaveFailure(String action) {
+        String outcome = lastMutationRolledBack
+                ? action + " dibatalkan. State dipulihkan dari save terakhir."
+                : action + " belum tersimpan. Perubahan tetap di sesi ini dan auto-save akan mencoba lagi.";
+        return outcome + (persistenceError.isEmpty() ? "" : "\n" + persistenceError);
+    }
+
+    synchronized void updateState() {
         if (page == TerminalPage.PARTY_OVERVIEW || page == TerminalPage.FORMATION
                 || page == TerminalPage.SLOT_SELECT || page == TerminalPage.SLOT_ACTION || page == TerminalPage.SLOT_REMOVE_CONFIRM
                 || page == TerminalPage.HERO_PICK || page == TerminalPage.INVENTORY
@@ -97,45 +152,50 @@ public final class TerminalGameSession {
         if (page != TerminalPage.BATTLE) return;
         if (input.escPressed) { input.escPressed = false; page = TerminalPage.HUB; return; }
         GameState result = combat.updateCombat(party, stage, profile, input, enemies, this::spawnCreeps);
+        unsavedChanges = true;
         if (result == GameState.VICTORY) {
-            SaveManager.saveGame(profile, party, stage, gacha);
+            persistCurrent();
             page = TerminalPage.VICTORY;
         } else if (result == GameState.GAME_OVER) {
             page = TerminalPage.GAME_OVER;
         }
     }
 
-    void returnToHub() { party.reviveAllParty(); stage.resetStageEncounter(); spawnCreeps(); page = TerminalPage.HUB; }
+    synchronized void returnToHub() {
+        party.reviveAllParty(); stage.resetStageEncounter(); spawnCreeps(); page = TerminalPage.HUB;
+        if (profileActive) persistCurrent();
+    }
     void setBattleNotice(String message) { battleNotice = message == null ? "" : message; battleNoticeUntil = System.nanoTime() + 2_000_000_000L; }
     String getBattleNotice() { return System.nanoTime() < battleNoticeUntil ? battleNotice : ""; }
     boolean canChallengeBoss() { return !stage.isBossActive() && stage.canChallengeBoss(party.getActiveParty()); }
     void backTo(TerminalPage target) { page = target; }
-    void setPage(TerminalPage target) { page = target; }
-    void selectProfile(int index) { selectedProfileIndex = index; page = TerminalPage.PROFILE_DETAIL; }
-    void loadSelectedProfile() {
+    synchronized void setPage(TerminalPage target) { page = target; }
+    synchronized void selectProfile(int index) { selectedProfileIndex = index; page = TerminalPage.PROFILE_DETAIL; }
+    synchronized void loadSelectedProfile() {
         ProfileSummary summary = getSelectedProfile();
         if (summary == null) return;
         if (SaveManager.loadGame(summary.getName(), profile, party, stage, gacha)) {
-            profileActive = true; autoSaveFailed = false;
+            profileActive = true; autoSaveFailed = false; unsavedChanges = false;
             selectedHero = party.getActiveHero(); spawnCreeps(); page = TerminalPage.TITLE;
         } else showFeedback(false, "PROFIL GAGAL DIMUAT", "Data profil tidak dapat digunakan.",
-                List.of("Profil", summary.getName(), "Data permainan yang sedang aktif tetap dipertahankan."), TerminalPage.PROFILE_DETAIL);
+                List.of("Profil", summary.getName(), "Alasan", SaveManager.getLastSaveError(),
+                        "Data permainan yang sedang aktif tetap dipertahankan."), TerminalPage.PROFILE_DETAIL);
     }
 
-    void createProfile(String name) {
+    synchronized void createProfile(String name) {
         String clean = SaveManager.sanitizeProfileName(name);
         if (clean.isEmpty() || SaveManager.profileExists(clean)) {
             showFeedback(false, "PROFIL TIDAK DIBUAT", "Nama kosong atau sudah digunakan.", List.of("Nama", clean.isEmpty() ? "(kosong)" : clean), TerminalPage.PROFILE_LIST);
             return;
         }
         profile.setPlayerName(clean); profile.setGems(1600); profile.setCredits(2500);
-        profileActive = true; autoSaveFailed = false;
+        profileActive = true; autoSaveFailed = false; unsavedChanges = true;
         profile.getOwnedHeroes().clear(); party.resetForProfileLoad(); stage.setCurrentStage(1);
         gacha.setPityCounter(0); gacha.startNewBatch();
-        Attacker starter = new Attacker("HERO_" + System.currentTimeMillis() % 10000,
+        Attacker starter = new Attacker("HERO_" + UUID.randomUUID(),
                 "Dawn Blade Dancer", "SR", "Blade Dancer", 1600, 180, 50);
         profile.addHero(starter); party.addHeroToParty(starter); selectedHero = starter;
-        boolean saved = SaveManager.saveGame(profile, party, stage, gacha);
+        boolean saved = persistCurrent();
         refreshProfiles();
         if (!saved) {
             showFeedback(false, "PROFIL DIBUAT TANPA SAVE", "Profil tersedia untuk sesi ini, tetapi file save gagal ditulis.",
@@ -146,7 +206,7 @@ public final class TerminalGameSession {
         }
     }
 
-    void renameSelectedProfile(String newName) {
+    synchronized void renameSelectedProfile(String newName) {
         ProfileSummary selected = getSelectedProfile();
         String clean = SaveManager.sanitizeProfileName(newName);
         if (selected == null || clean.isEmpty() || !SaveManager.renameProfile(selected.getName(), clean)) {
@@ -161,7 +221,7 @@ public final class TerminalGameSession {
                 List.of("Nama baru", clean), TerminalPage.PROFILE_DETAIL);
     }
 
-    void deleteSelectedProfile() {
+    synchronized void deleteSelectedProfile() {
         ProfileSummary selected = getSelectedProfile();
         if (selected == null || !SaveManager.deleteProfile(selected.getName())) {
             showFeedback(false, "PROFIL TIDAK TERHAPUS", "File profil tidak dapat dihapus.",
@@ -174,8 +234,8 @@ public final class TerminalGameSession {
                 List.of("Profil", selected.getName()), TerminalPage.PROFILE_LIST);
     }
 
-    void saveCurrentProfile() {
-        boolean saved = SaveManager.saveGame(profile, party, stage, gacha);
+    synchronized void saveCurrentProfile() {
+        boolean saved = persistCurrent();
         refreshProfiles();
         showFeedback(saved, saved ? "PROGRESS TERSIMPAN" : "SAVE GAGAL",
                 saved ? "Data Commander berhasil disimpan." : "File save tidak berhasil diperbarui.",
@@ -183,9 +243,9 @@ public final class TerminalGameSession {
                         "File", "saves/" + profile.getPlayerName() + ".save"), TerminalPage.HUB);
     }
 
-    void switchProfile() {
+    synchronized void switchProfile() {
         TerminalPage returnPage = page == TerminalPage.SETTINGS ? TerminalPage.SETTINGS : TerminalPage.HUB;
-        if (!SaveManager.saveGame(profile, party, stage, gacha)) {
+        if (!persistCurrent()) {
             showFeedback(false, "PROFIL TIDAK DIGANTI", "Progress aktif gagal disimpan.",
                     List.of("Commander aktif", profile.getPlayerName()), returnPage);
             return;
@@ -194,7 +254,7 @@ public final class TerminalGameSession {
         profileActive = false;
     }
 
-    void startBattle() {
+    synchronized void startBattle() {
         if (party.getActiveParty().isEmpty()) {
             showFeedback(false, "BATTLE TIDAK DIMULAI", "Pasang setidaknya satu Vanguard sebelum masuk arena.",
                     List.of("Langkah", "Kelola Party", "Lihat Formasi", "Atur Vanguard"), TerminalPage.HUB);
@@ -206,7 +266,7 @@ public final class TerminalGameSession {
     void beginRecruitName() { recruitName = ""; page = TerminalPage.RECRUIT_NAME; }
     void setRecruitName(String value) { recruitName = value == null ? "" : value.trim(); page = TerminalPage.RECRUIT_ROLE; }
     void setRecruitRole(String role) { recruitRole = role; page = TerminalPage.RECRUIT_CONFIRM; }
-    void confirmRecruit() {
+    synchronized void confirmRecruit() {
         int cost = GachaService.RECRUIT_CREDIT_COST;
         if (profile.getCredits() < cost) {
             showFeedback(false, "REKRUT GAGAL", "Kredit tidak mencukupi.",
@@ -217,14 +277,14 @@ public final class TerminalGameSession {
         if (!profile.spendCredits(cost)) return;
         Hero hero = gacha.recruitMercenary(recruitName, recruitRole);
         profile.addHero(hero); party.addHeroToParty(hero); party.invalidateInventoryCache();
-        boolean saved = SaveManager.saveGame(profile, party, stage, gacha); refreshProfiles();
-        showFeedback(saved, saved ? "MERCENARY DIREKRUT" : "MERCENARY DIREKRUT, SAVE GAGAL",
-                saved ? "Hero baru ditambahkan ke Inventory." : "Hero tersedia, tetapi perubahan gagal disimpan.",
+        boolean saved = persistMutation(); refreshProfiles();
+        showFeedback(saved, saved ? "MERCENARY DIREKRUT" : (lastMutationRolledBack ? "REKRUT DIBATALKAN" : "REKRUT BELUM TERSIMPAN"),
+                saved ? "Hero baru ditambahkan ke Inventory." : mutationSaveFailure("Rekrut Mercenary"),
                 List.of("Hero", hero.getName(), "Role", hero.getRole(), "Biaya", cost + " Kredit",
                         "Saldo", profile.getCredits() + " Kredit"), TerminalPage.PARTY_OVERVIEW);
     }
 
-    void pullGacha(int count) {
+    synchronized void pullGacha(int count) {
         int cost = count * 160;
         int balance = profile.getCyberGems();
         if (!profile.spendGems(cost)) {
@@ -235,12 +295,17 @@ public final class TerminalGameSession {
         }
         lastGachaCost = cost;
         gachaHandler.handlePaidPull(count, profile, gacha, party);
-        boolean saved = SaveManager.saveGame(profile, party, stage, gacha); refreshProfiles();
-        if (!saved) gachaHandler.setLastNotice("Summon selesai, tetapi save gagal ditulis.");
-        page = TerminalPage.GACHA_RESULT;
+        boolean saved = persistMutation(); refreshProfiles();
+        if (!saved && lastMutationRolledBack) {
+            showFeedback(false, "SUMMON DIBATALKAN", mutationSaveFailure("Summon"),
+                    List.of("Biaya yang dipilih", cost + " Gems", "Saldo yang dipulihkan", profile.getCyberGems() + " Gems"), TerminalPage.GACHA);
+        } else {
+            if (!saved) gachaHandler.setLastNotice("Summon belum tersimpan; auto-save akan mencoba lagi.");
+            page = TerminalPage.GACHA_RESULT;
+        }
     }
 
-    void confirmUpgrade() {
+    synchronized void confirmUpgrade() {
         if (selectedHero == null) return;
         int cost = selectedHero.getUpgradeCost(), balance = profile.getCredits();
         int oldLevel = selectedHero.getLevel();
@@ -250,15 +315,15 @@ public final class TerminalGameSession {
                             "Saldo saat ini", balance + " Kredit", "Kekurangan", (cost - balance) + " Kredit"), TerminalPage.HERO_DETAIL);
             return;
         }
-        boolean saved = SaveManager.saveGame(profile, party, stage, gacha); refreshProfiles();
-        showFeedback(saved, saved ? "UPGRADE BERHASIL" : "UPGRADE BERHASIL, SAVE GAGAL",
-                saved ? "Level Hero meningkat." : "Level meningkat, tetapi perubahan gagal disimpan.",
+        boolean saved = persistMutation(); refreshProfiles();
+        showFeedback(saved, saved ? "UPGRADE BERHASIL" : (lastMutationRolledBack ? "UPGRADE DIBATALKAN" : "UPGRADE BELUM TERSIMPAN"),
+                saved ? "Level Hero meningkat." : mutationSaveFailure("Upgrade"),
                 List.of("Hero", selectedHero.getName(), "Level sebelumnya", String.valueOf(oldLevel),
                         "Level sekarang", String.valueOf(selectedHero.getLevel()), "Biaya", cost + " Kredit",
                         "Saldo", profile.getCredits() + " Kredit"), TerminalPage.HERO_DETAIL);
     }
 
-    void confirmDismiss() {
+    synchronized void confirmDismiss() {
         if (selectedHero == null) return;
         String reason = party.validateDismissHero(selectedHero, profile.getOwnedHeroes());
         if (reason != null) {
@@ -268,13 +333,13 @@ public final class TerminalGameSession {
         String name = selectedHero.getName(); int refund = selectedHero.getDismissRefund();
         if (!party.dismissHero(selectedHero, profile)) return;
         selectedHero = party.getActiveHero();
-        boolean saved = SaveManager.saveGame(profile, party, stage, gacha); refreshProfiles();
-        showFeedback(saved, saved ? "HERO DIHAPUS" : "HERO DIHAPUS, SAVE GAGAL",
-                saved ? "Refund sudah ditambahkan ke saldo." : "Penghapusan terjadi pada sesi ini, tetapi gagal disimpan.",
+        boolean saved = persistMutation(); refreshProfiles();
+        showFeedback(saved, saved ? "HERO DIHAPUS" : (lastMutationRolledBack ? "DISMISS DIBATALKAN" : "DISMISS BELUM TERSIMPAN"),
+                saved ? "Refund sudah ditambahkan ke saldo." : mutationSaveFailure("Dismiss Hero"),
                 List.of("Hero", name, "Refund", refund + " Kredit", "Saldo", profile.getCredits() + " Kredit"), TerminalPage.INVENTORY);
     }
 
-    void assignSelectedHero() {
+    synchronized void assignSelectedHero() {
         if (selectedHero == null) return;
         boolean assigned = party.assignHeroToSlot(targetSlot, selectedHero);
         if (!assigned) {
@@ -282,13 +347,13 @@ public final class TerminalGameSession {
                     List.of("Hero", selectedHero.getName(), "Role", selectedHero.getRole(), "Target", slotLabel(targetSlot)), TerminalPage.HERO_PICK);
             return;
         }
-        boolean saved = SaveManager.saveGame(profile, party, stage, gacha); refreshProfiles();
-        showFeedback(saved, saved ? "FORMASI DIPERBARUI" : "FORMASI DIPERBARUI, SAVE GAGAL",
-                saved ? "Hero sudah dipasang pada slot yang dipilih." : "Formasi berubah, tetapi gagal disimpan.",
+        boolean saved = persistMutation(); refreshProfiles();
+        showFeedback(saved, saved ? "FORMASI DIPERBARUI" : (lastMutationRolledBack ? "PERUBAHAN FORMASI DIBATALKAN" : "FORMASI BELUM TERSIMPAN"),
+                saved ? "Hero sudah dipasang pada slot yang dipilih." : mutationSaveFailure("Perubahan formasi"),
                 List.of("Hero", selectedHero.getName(), "Posisi", slotLabel(targetSlot)), TerminalPage.FORMATION);
     }
 
-    void removeTargetHero() {
+    synchronized void removeTargetHero() {
         Hero removed = getHeroAtSlot(targetSlot);
         if (removed == null) { page = TerminalPage.SLOT_ACTION; return; }
         if (!party.unequipSlot(targetSlot)) {
@@ -296,9 +361,9 @@ public final class TerminalGameSession {
                     List.of("Slot", slotLabel(targetSlot), "Hero", removed.getName()), TerminalPage.SLOT_ACTION);
             return;
         }
-        boolean saved = SaveManager.saveGame(profile, party, stage, gacha); refreshProfiles();
-        showFeedback(saved, saved ? "HERO DILEPAS" : "HERO DILEPAS, SAVE GAGAL",
-                saved ? "Slot sekarang tersedia." : "Slot berubah, tetapi gagal disimpan.",
+        boolean saved = persistMutation(); refreshProfiles();
+        showFeedback(saved, saved ? "HERO DILEPAS" : (lastMutationRolledBack ? "LEPAS HERO DIBATALKAN" : "PERUBAHAN SLOT BELUM TERSIMPAN"),
+                saved ? "Slot sekarang tersedia." : mutationSaveFailure("Lepas Hero"),
                 List.of("Hero", removed.getName(), "Slot", slotLabel(targetSlot)), TerminalPage.FORMATION);
     }
     List<String> getRemovalImpact() {
@@ -318,16 +383,16 @@ public final class TerminalGameSession {
         return rows;
     }
 
-    void renameSelectedHero(String value) {
+    synchronized void renameSelectedHero(String value) {
         if (selectedHero == null) return;
         String oldName = selectedHero.getName();
         if (!party.renameHero(selectedHero, value)) {
             showFeedback(false, "NAMA HERO TIDAK BERUBAH", "Nama tidak boleh kosong.",
                     List.of("Nama saat ini", oldName), TerminalPage.HERO_DETAIL); return;
         }
-        boolean saved = SaveManager.saveGame(profile, party, stage, gacha); refreshProfiles();
-        showFeedback(saved, saved ? "NAMA HERO DIPERBARUI" : "NAMA BERUBAH, SAVE GAGAL",
-                saved ? "Nama baru sudah disimpan." : "Nama berubah, tetapi gagal disimpan.",
+        boolean saved = persistMutation(); refreshProfiles();
+        showFeedback(saved, saved ? "NAMA HERO DIPERBARUI" : (lastMutationRolledBack ? "GANTI NAMA DIBATALKAN" : "NAMA BELUM TERSIMPAN"),
+                saved ? "Nama baru sudah disimpan." : mutationSaveFailure("Ganti nama Hero"),
                 List.of("Nama sebelumnya", oldName, "Nama baru", selectedHero.getName()), TerminalPage.HERO_DETAIL);
     }
 
@@ -346,7 +411,7 @@ public final class TerminalGameSession {
         }
         return party.sortHeroes(matched, party.getCurrentSortCriteria(), party.isSortAscending());
     }
-    void showFormationDetails() {
+    synchronized void showFormationDetails() {
         List<String> rows = new ArrayList<>();
         rows.add("Vanguard");
         for (int i = 0; i < party.getActiveParty().size(); i++) rows.add("Slot " + (i + 1) + "  -  " + party.getActiveParty().get(i).getName());
@@ -354,7 +419,7 @@ public final class TerminalGameSession {
         for (int i = 0; i < party.getInactiveParty().size(); i++) rows.add("Slot " + (i + 1) + "  -  " + party.getInactiveParty().get(i).getName());
         showFeedback(true, "DETAIL FORMASI", "Susunan Vanguard dan Support saat ini.", rows, TerminalPage.FORMATION);
     }
-    void showFeedback(boolean success, String title, String context, List<String> info, TerminalPage back) {
+    synchronized void showFeedback(boolean success, String title, String context, List<String> info, TerminalPage back) {
         feedbackSuccess = success; feedbackTitle = title; feedbackContext = context;
         feedbackInfo = new ArrayList<>(info); feedbackReturn = back; page = TerminalPage.FEEDBACK;
     }

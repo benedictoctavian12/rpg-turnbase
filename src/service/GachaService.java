@@ -9,6 +9,7 @@ import model.characters.Support;
 
 import java.util.List;
 import java.util.Random;
+import java.util.UUID;
 import java.util.concurrent.CopyOnWriteArrayList;
 
 public class GachaService {
@@ -16,7 +17,6 @@ public class GachaService {
 
     private final Random rand = new Random();
     private int pityCounter = 0;
-    private int idSequence = 100;
     private Hero lastPulledHero = null;
     private final List<Hero> lastPulledBatch = new CopyOnWriteArrayList<>();
 
@@ -31,7 +31,6 @@ public class GachaService {
 
     public Hero roll() {
         pityCounter++;
-        idSequence++;
         String rarity;
 
         if (pityCounter >= 50) {
@@ -64,7 +63,6 @@ public class GachaService {
      * Direct Mercenary Recruit (Create operation in PartyScreen) with custom nickname and chosen role.
      */
     public Hero recruitMercenary(String customName, String roleName) {
-        idSequence++;
         String rarity = (rand.nextInt(100) < 25) ? "SR" : "R";
         int roleIdx = 0;
         if ("Defender".equalsIgnoreCase(roleName)) roleIdx = 1;
@@ -82,7 +80,7 @@ public class GachaService {
             hpBase = 1500; atkBase = 170; defBase = 45;
         }
 
-        String heroId = "HERO_" + (System.currentTimeMillis() % 10000) + "_" + idSequence;
+        String heroId = "HERO_" + UUID.randomUUID();
         if (roleType == 0) {
             String sub = ATTACKER_SUB_ROLES[rand.nextInt(ATTACKER_SUB_ROLES.length)];
             String finalName = Combatant.sanitizeName(customName, rarity + " " + sub);
@@ -105,5 +103,8 @@ public class GachaService {
     public int getPityCounter() { return pityCounter; }
     public Hero getLastPulledHero() { return lastPulledHero; }
     public List<Hero> getLastPulledBatch() { return lastPulledBatch; }
-    public void setPityCounter(int pity) { this.pityCounter = Math.max(0, pity); }
+    public void setPityCounter(int pity) {
+        if (pity < 0 || pity >= 50) throw new IllegalArgumentException("Pity counter must be between 0 and 49");
+        this.pityCounter = pity;
+    }
 }

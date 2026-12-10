@@ -14,7 +14,7 @@ Use JDK 11 or newer and launch `App` from an interactive terminal. If started fr
 
 ## Navigation
 
-- Profile list: choose a profile with `1`–`3`, create one with `4`, change pages with `5`, or exit with `0`. A profile opens a detail page before it can be loaded, renamed, or deleted.
+- Profile list: choose a profile with `1`–`2`, create one with `4`, change pages with `5`, or exit with `0`. A profile opens a detail page before it can be loaded, renamed, or deleted.
 - Title: `1` start, `2` choose another Commander, `3` exit.
 - Command Hub: `1` Battle, `2` Party, `3` Summon, `4` Settings, `5` Save, `6` Switch profile, `0` exit.
 - Party: open Formation, Inventory, or Recruit. Formation asks for a squad and slot; candidate lists include only role-compatible Heroes. Inventory shows five Heroes per page; Hero detail shows position, stats, upgrade cost, and available actions.
@@ -32,7 +32,8 @@ Battle remains real-time. In an interactive terminal, use `W/A/S/D` to move, `Q`
 - Real-time enemy pursuit, collision damage, hero switching, Skills, Ultimates, creep waves, Boss fights, stage progression, EXP, and rewards.
 - Gacha base rates: SSR 3%, SR 15%, R 82%. The 10th pity roll guarantees at least SR; the 50th pull guarantees SSR.
 - Manage Heroes with search, sorting, pagination, recruitment, formation, upgrades, renaming, and dismissal.
-- Saves include currencies, stage, pity, Hero levels and EXP, and squad indices. The complete file is validated before the active profile is replaced.
+- Autosave writes pending changes every 15 seconds and on normal application exit. Save format v2 includes a checksum and `.bak` recovery copy; legacy saves migrate on their next write. If the primary file is corrupt, the loader attempts recovery from backup.
+- Saves include currencies, stage, creep progress, pity, Hero levels/EXP, formation, and the active Vanguard. Temporary HP, position, cooldowns, invulnerability frames, and buffs reset when a profile is loaded. Leaving during a Boss fight restarts that Boss at full HP on the same stage.
 
 ## Project layout
 

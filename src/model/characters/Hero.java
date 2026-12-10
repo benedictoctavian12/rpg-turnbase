@@ -97,6 +97,18 @@ public abstract class Hero extends Combatant implements SkillAction {
         this.bonusAtkTimer = 0;
     }
 
+    /** Resets temporary combat state at the documented save/load checkpoint boundary. */
+    public void resetSessionState() {
+        reviveFull();
+        skillCdCurrent = 0;
+        ultCdCurrent = 0;
+        iFrameTimer = 0;
+        setX(960f);
+        setY(540f);
+        setVx(0f);
+        setVy(0f);
+    }
+
     /**
      * Polymorphic hook for off-field Resonance support units (Defender, Healer, Support).
      */

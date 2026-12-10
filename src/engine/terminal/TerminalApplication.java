@@ -5,6 +5,7 @@ import java.io.FileOutputStream;
 import java.io.PrintStream;
 import java.nio.charset.StandardCharsets;
 import java.util.concurrent.atomic.AtomicReference;
+import service.SaveManager;
 
 /** Starts the terminal-only game front end. */
 public final class TerminalApplication {
@@ -18,6 +19,7 @@ public final class TerminalApplication {
         if (keyboard.isRaw()) System.out.print("\033[?1049h\033[?25l\033[2J\033[H");
         AtomicReference<TerminalGameSession> activeSession = new AtomicReference<>();
         Thread shutdownSave = new Thread(() -> {
+            running = false;
             TerminalGameSession game = activeSession.get();
             if (game != null) game.saveOnExit();
         }, "CyberChronoFinalSave");
@@ -37,7 +39,8 @@ public final class TerminalApplication {
                 TerminalGameSession game = activeSession.get();
                 if (game != null && game.hasActiveProfile()) {
                     if (game.saveOnExit()) System.out.println("Progress tersimpan otomatis.");
-                    else System.out.println("Auto-save gagal. Progress terakhir mungkin belum tersimpan.");
+                    else System.out.println("Auto-save gagal. Progress terakhir mungkin belum tersimpan. "
+                            + SaveManager.getLastSaveError());
                 }
             } catch (IllegalStateException ignored) {
                 // JVM shutdown has started; the registered hook performs the final save.
