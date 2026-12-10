@@ -1,0 +1,110 @@
+package engine.terminal;
+
+import engine.GameState;
+import engine.InputHandler;
+
+/** Translates terminal input into menu actions and the original game input state. */
+final class TerminalController {
+    private final TerminalKeyboard keyboard;
+    private final InputHandler input;
+    private final Runnable exit;
+    private final TerminalPointer pointer;
+    private final TerminalMenuActions menus;
+    private final TerminalBattleControls battle;
+    private final StringBuilder line = new StringBuilder();
+
+    TerminalController(TerminalKeyboard keyboard, InputHandler input, Runnable exit) {
+        this.keyboard = keyboard;
+        this.input = input;
+        this.exit = exit;
+        pointer = new TerminalPointer(input);
+        menus = new TerminalMenuActions(pointer, exit);
+        battle = new TerminalBattleControls(input);
+    }
+
+    boolean poll(GameState state) {
+        if (keyboard.isRaw()) {
+            int key = keyboard.poll();
+            return key >= 0 && handleKey(key, state);
+        }
+        int key;
+        while ((key = keyboard.poll()) >= 0) {
+            if (key == '\n' || key == '\r') {
+                String command = line.toString().trim().toLowerCase();
+                line.setLength(0);
+                return handleCommand(command, state);
+            }
+            if (key >= 32 && key < 127 && line.length() < 24) line.append((char) key);
+        }
+        return false;
+    }
+
+    void expireKeys(long now) { battle.expire(now); }
+
+    String controlHint(GameState state) {
+        return state == GameState.BATTLE
+                ? "WASD move | Q skill | R ultimate | B boss | 1-5 switch | ESC retreat | X exit"
+                : "Arrow keys navigate | number/letter keys run menu actions | ENTER select | ESC back | X exit";
+    }
+
+    private boolean handleCommand(String command, GameState state) {
+        if (command.isEmpty()) return false;
+        if (state == GameState.PARTY && input.isTextInputActive()) {
+            if ("enter".equals(command) || "select".equals(command) || "escape".equals(command)) {
+                input.setTextInputActive(false); return true;
+            }
+            if ("backspace".equals(command)) { input.deleteTerminalText(); return true; }
+            for (int i = 0; i < command.length(); i++) input.appendTerminalText(command.charAt(i));
+            return true;
+        }
+        if (command.length() == 1) return handleKey(command.charAt(0), state);
+        switch (command) {
+            case "enter": case "select": pointer.click(); return true;
+            case "up": return move(0, -1);
+            case "down": return move(0, 1);
+            case "left": return move(-1, 0);
+            case "right": return move(1, 0);
+            case "skill": return handleKey('q', state);
+            case "ultimate": return handleKey('r', state);
+            case "boss": return handleKey('b', state);
+            case "escape": return back(state);
+            default: return false;
+        }
+    }
+
+    private boolean handleKey(int key, GameState state) {
+        if (state == GameState.PARTY && input.isTextInputActive()) {
+            if (key == 27 || key == '\n' || key == '\r') input.setTextInputActive(false);
+            else if (key == 8 || key == 127) input.deleteTerminalText();
+            else if (key >= 32 && key < 127) input.appendTerminalText((char) key);
+            return true;
+        }
+        if (key >= 'A' && key <= 'Z') key = Character.toLowerCase((char) key);
+        if (key == 'x' || key == 3) { exit.run(); return true; }
+        if (key == 27) return back(state);
+        if (state == GameState.BATTLE) return battle.handle(key);
+        if (menus.handle(key, state)) return true;
+        switch (key) {
+            case 'i': case 'k': case TerminalKeyboard.UP: return move(0, -1);
+            case 'j': case TerminalKeyboard.DOWN: return move(0, 1);
+            case 'h': case TerminalKeyboard.LEFT: return move(-1, 0);
+            case TerminalKeyboard.RIGHT: return move(1, 0);
+            case '\n': case '\r': case ' ': pointer.click(); return true;
+            default: return false;
+        }
+    }
+
+    private boolean back(GameState state) {
+        if (state == GameState.BATTLE) { input.escPressed = true; return true; }
+        if (state == GameState.PARTY || state == GameState.GACHA || state == GameState.SETTINGS) {
+            pointer.moveTo(1120, 38); pointer.click(); return true;
+        }
+        if (state == GameState.VICTORY || state == GameState.GAME_OVER) {
+            pointer.moveTo(640, 480); pointer.click(); return true;
+        }
+        exit.run();
+        return true;
+    }
+
+    private boolean move(int dx, int dy) { pointer.move(dx, dy); return true; }
+}

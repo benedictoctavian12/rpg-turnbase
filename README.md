@@ -6,7 +6,9 @@
 
 # ⚔️ Cyber-Chrono ARPG Turn-Based Engine
 
-A lightweight, pure Java 2D Action RPG engine built with native Swing and `Graphics2D`. It implements a hybrid combat system combining real-time **Vanguard Arena Combat** with automated **Off-Field Support Resonance**. The project adheres strictly to modular Object-Oriented Programming (OOP) clean architecture guidelines, maintaining every single file under 100 lines of code.
+Cyber-Chrono now runs as a readable text terminal application with colored block panels. The existing game engine and screen flow remain in use; the Swing GUI is still available through `GuiApp`.
+
+Run `App` from an interactive terminal using JDK 11 or newer. If `App` is launched from Eclipse without a terminal, it opens a PowerShell window. Menus use readable terminal text with colored block panels. During battle, use WASD to move, Q for skill, R for ultimate, B for boss challenge, and 1–5 to switch heroes. `GuiApp` runs the original Swing view.
 
 ---
 

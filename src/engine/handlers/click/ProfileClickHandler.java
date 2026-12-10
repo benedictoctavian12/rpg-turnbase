@@ -2,6 +2,7 @@ package engine.handlers.click;
 
 import engine.GameState;
 import engine.handlers.CanvasButtonManager;
+import engine.terminal.TerminalDialogs;
 import model.characters.Attacker;
 import model.characters.Hero;
 import service.GachaService;
@@ -71,6 +72,20 @@ public class ProfileClickHandler {
 
         if (res.action == ProfileCardAction.RENAME && res.profileIndex >= 0 && res.profileIndex < savedProfiles.size()) {
             String oldName = savedProfiles.get(res.profileIndex).getName();
+            if (TerminalDialogs.isActive()) {
+                String value = TerminalDialogs.readLine("Nama baru untuk Commander '" + oldName + "'", oldName);
+                if (value != null) {
+                    String cleaned = SaveManager.sanitizeProfileName(value);
+                    if (cleaned.isEmpty()) TerminalDialogs.showMessage("Nama profil tidak boleh kosong.");
+                    else if (!cleaned.equalsIgnoreCase(oldName) && SaveManager.profileExists(cleaned))
+                        TerminalDialogs.showMessage("Profil '" + cleaned + "' sudah digunakan.");
+                    else if (SaveManager.renameProfile(oldName, cleaned)) {
+                        if (oldName.equalsIgnoreCase(profile.getPlayerName())) profile.setPlayerName(cleaned);
+                        onProfilesUpdated.run();
+                    }
+                }
+                return;
+            }
             if (!tryAcquireDialog()) return;
             SwingUtilities.invokeLater(() -> {
                 try {
@@ -104,6 +119,12 @@ public class ProfileClickHandler {
 
         if (res.action == ProfileCardAction.DELETE && res.profileIndex >= 0 && res.profileIndex < savedProfiles.size()) {
             String targetName = savedProfiles.get(res.profileIndex).getName();
+            if (TerminalDialogs.isActive()) {
+                if (TerminalDialogs.confirm("Hapus profil Commander '" + targetName + "' secara permanen?")) {
+                    if (SaveManager.deleteProfile(targetName)) onProfilesUpdated.run();
+                }
+                return;
+            }
             if (!tryAcquireDialog()) return;
             SwingUtilities.invokeLater(() -> {
                 try {
@@ -124,6 +145,11 @@ public class ProfileClickHandler {
         }
 
         if (btn.btnNewProfile.contains(m)) {
+            if (TerminalDialogs.isActive()) {
+                createTerminalProfile(profile, party, stage, gacha, TerminalDialogs.readLine("Nama Commander baru", ""),
+                        onProfilesUpdated, onProfileLoaded);
+                return;
+            }
             if (!tryAcquireDialog()) return;
             SwingUtilities.invokeLater(() -> {
                 try {
@@ -172,8 +198,37 @@ public class ProfileClickHandler {
                 }
             });
         } else if (btn.btnQuitProfile.contains(m)) {
-            System.exit(0);
+            if (TerminalDialogs.isActive()) TerminalDialogs.exit();
+            else System.exit(0);
         }
+    }
+
+    private static void createTerminalProfile(PlayerProfile profile, PartyManager party, StageManager stage,
+                                              GachaService gacha, String rawName,
+                                              Runnable onProfilesUpdated, Runnable onProfileLoaded) {
+        if (rawName == null) return;
+        String cleanName = SaveManager.sanitizeProfileName(rawName);
+        if (cleanName.isEmpty()) { TerminalDialogs.showMessage("Nama Commander tidak valid atau kosong."); return; }
+        if (SaveManager.profileExists(cleanName)) { TerminalDialogs.showMessage("Profil '" + cleanName + "' sudah ada."); return; }
+        profile.setPlayerName(cleanName);
+        profile.setGems(1600);
+        profile.setCredits(2500);
+        profile.getOwnedHeroes().clear();
+        party.resetForProfileLoad();
+        stage.setCurrentStage(1);
+        gacha.setPityCounter(0);
+        gacha.startNewBatch();
+        Attacker starter = new Attacker("HERO_" + (System.currentTimeMillis() % 10000),
+                "Dawn Blade Dancer", "SR", "Blade Dancer", 1600, 180, 50);
+        profile.addHero(starter);
+        party.addHeroToParty(starter);
+        party.invalidateInventoryCache();
+        PartyScreen.selectedHero = starter;
+        PartyScreen.inventoryPage = 0;
+        SaveManager.saveGame(profile, party, stage, gacha);
+        onProfilesUpdated.run();
+        onProfileLoaded.run();
+        CyberUIEffects.startTransition(GameState.TITLE, "INITIALIZING COMMANDER: " + cleanName + "...");
     }
 
     public static void handleTrainHero(PlayerProfile profile, PartyManager party, StageManager stage, GachaService gacha) {

@@ -273,4 +273,18 @@ public final class GameCanvas extends JPanel {
         revalidate();
         repaint();
     }
+
+    public GameState getCurrentState() {
+        return currentState;
+    }
+
+    public PlayerProfile getProfile() { return profile; }
+    public PartyManager getParty() { return party; }
+    public StageManager getStage() { return stage; }
+    public GachaService getGacha() { return gacha; }
+    public List<ProfileSummary> getSavedProfiles() { return savedProfiles; }
+    public List<Enemy> getEnemies() { return enemies; }
+    public String getGachaNotice() { return gachaHandler.getLastNotice(); }
+    public int getVictoryGems() { return combat.victoryGems; }
+    public int getVictoryCredits() { return combat.victoryCredits; }
 }

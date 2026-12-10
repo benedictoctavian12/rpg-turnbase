@@ -3,6 +3,7 @@ package engine.handlers;
 import engine.GameCanvas;
 import engine.GameState;
 import engine.InputHandler;
+import engine.terminal.TerminalDialogs;
 import engine.handlers.click.PartyClickHandler;
 import engine.handlers.click.ProfileClickHandler;
 import service.GachaService;
@@ -37,7 +38,8 @@ public class CanvasClickHandler {
                 if (btn.btnStart.contains(m)) {
                     CyberUIEffects.startTransition(GameState.LOBBY, "ENTERING COMMAND HUB...");
                 } else if (btn.btnQuit.contains(m)) {
-                    System.exit(0);
+                    if (TerminalDialogs.isActive()) TerminalDialogs.exit();
+                    else System.exit(0);
                 }
                 break;
 
@@ -115,6 +117,10 @@ public class CanvasClickHandler {
         } else if (btn.btnSaveGame.contains(m)) {
             SaveManager.saveGame(profile, party, stage, gacha);
             canvas.refreshProfiles();
+            if (TerminalDialogs.isActive()) {
+                TerminalDialogs.showMessage("Progress tersimpan di saves/" + profile.getPlayerName() + ".save");
+                return;
+            }
             if (ProfileClickHandler.tryAcquireDialog()) {
                 SwingUtilities.invokeLater(() -> {
                     try {
@@ -130,9 +136,11 @@ public class CanvasClickHandler {
             canvas.refreshProfiles();
             CyberUIEffects.startTransition(GameState.PROFILE_SELECT, "SWITCHING COMMANDER PROFILE...");
         } else if (btn.btnResStandard.contains(m)) {
-            DisplayModeHelper.applyDisplayMode(canvas, true);
+            if (TerminalDialogs.isActive()) TerminalDialogs.showMessage("Ukuran tampilan terminal diatur dari jendela terminal.");
+            else DisplayModeHelper.applyDisplayMode(canvas, true);
         } else if (btn.btnResHD.contains(m)) {
-            DisplayModeHelper.applyDisplayMode(canvas, false);
+            if (TerminalDialogs.isActive()) TerminalDialogs.showMessage("Ukuran tampilan terminal diatur dari jendela terminal.");
+            else DisplayModeHelper.applyDisplayMode(canvas, false);
         }
     }
 }

@@ -1,4 +1,14 @@
-mewing;1600;2500;1;0
-HERO;HERO_843;Dawn Blade Dancer;SR;Blade Dancer;Attacker;1;1600;180;50
-SQUAD_ACTIVE;0
-SQUAD_INACTIVE
+mewing;680;4480;2;10
+HERO;HERO_843;Dawn Blade Dancer;SR;Blade Dancer;Attacker;9;3600;500;170
+HERO;HERO_5305_101;R Paladin Aegis;R;Paladin Aegis;Defender;1;1500;80;54
+HERO;HERO_5308_102;SR Cleric Grace;SR;Cleric Grace;Healer;1;1650;170;45
+HERO;HERO_5308_103;R Guardian Shield;R;Guardian Shield;Defender;1;1500;80;54
+HERO;HERO_5308_104;R Druid Renewal;R;Druid Renewal;Healer;1;1100;100;30
+HERO;HERO_5308_105;R Ranger;R;Ranger;Attacker;1;900;140;30
+HERO;HERO_5308_106;R Commander Aura;R;Commander Aura;Support;1;1000;100;30
+HERO;HERO_5308_107;R Commander Aura;R;Commander Aura;Support;1;1000;100;30
+HERO;HERO_5308_108;R Chronomancer;R;Chronomancer;Support;1;1000;100;30
+HERO;HERO_5308_109;R Chronomancer;R;Chronomancer;Support;1;1000;100;30
+HERO;HERO_5308_110;SR Druid Renewal;SR;Druid Renewal;Healer;1;1650;170;45
+SQUAD_ACTIVE;0;5
+SQUAD_INACTIVE;1;2;3;4;6

@@ -69,6 +69,16 @@ public class InputHandler extends KeyAdapter {
         }
     }
 
+    public void setMousePosition(int x, int y) {
+        synchronized (mousePosition) {
+            mousePosition.setLocation(x, y);
+        }
+    }
+
+    public void clickAtCurrentMousePosition() {
+        mouseClicked = true;
+    }
+
     public boolean isShowFpsOverlay() {
         return showFpsOverlay;
     }
@@ -91,6 +101,20 @@ public class InputHandler extends KeyAdapter {
     public synchronized void clearTextInput() {
         if (textBuffer.length() > 0) {
             textBuffer.setLength(0);
+            textChanged = true;
+        }
+    }
+
+    public synchronized void appendTerminalText(char ch) {
+        if (textInputActive && ch >= 32 && ch != 127 && ch != ';' && textBuffer.length() < MAX_SEARCH_LENGTH) {
+            textBuffer.append(ch);
+            textChanged = true;
+        }
+    }
+
+    public synchronized void deleteTerminalText() {
+        if (textInputActive && textBuffer.length() > 0) {
+            textBuffer.deleteCharAt(textBuffer.length() - 1);
             textChanged = true;
         }
     }

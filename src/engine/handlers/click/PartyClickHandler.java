@@ -1,6 +1,7 @@
 package engine.handlers.click;
 
 import engine.InputHandler;
+import engine.terminal.TerminalDialogs;
 import model.Combatant;
 import model.characters.Hero;
 import service.GachaService;
@@ -233,6 +234,14 @@ public class PartyClickHandler {
         // 3. RENAME HERO Button (Update)
         if (isInRect(p, PartyInspectorRenderer.BTN_RENAME_X, PartyInspectorRenderer.BTN_ROW2_Y,
                 PartyInspectorRenderer.BTN_COL1_W, PartyInspectorRenderer.BTN_H)) {
+            if (TerminalDialogs.isActive()) {
+                String newName = TerminalDialogs.readLine("Nama baru untuk " + sel.getName(), sel.getName());
+                if (newName != null && !newName.trim().isEmpty() && party.renameHero(sel, newName.trim())) {
+                    PartyScreen.postNotice("Nama Hero diperbarui menjadi: " + sel.getName());
+                    SaveManager.saveGame(profile, party, stage, gacha);
+                }
+                return;
+            }
             if (!ProfileClickHandler.tryAcquireDialog()) return;
             SwingUtilities.invokeLater(() -> {
                 try {
@@ -263,6 +272,19 @@ public class PartyClickHandler {
         if (isInRect(p, PartyInspectorRenderer.BTN_DISMISS_X, PartyInspectorRenderer.BTN_ROW2_Y,
                 PartyInspectorRenderer.BTN_COL2_W, PartyInspectorRenderer.BTN_H)) {
             String blockReason = party.validateDismissHero(sel, profile.getOwnedHeroes());
+            if (TerminalDialogs.isActive()) {
+                if (blockReason != null) { TerminalDialogs.showMessage(blockReason); return; }
+                int refund = sel.getDismissRefund();
+                if (TerminalDialogs.confirm("Hapus " + sel.getName() + "? Kompensasi +" + refund + " Credits.")) {
+                    String removedName = sel.getName();
+                    if (party.dismissHero(sel, profile)) {
+                        PartyScreen.selectedHero = party.getActiveHero();
+                        PartyScreen.postNotice("Hero '" + removedName + "' dihapus (+" + refund + " Credits).");
+                        SaveManager.saveGame(profile, party, stage, gacha);
+                    }
+                }
+                return;
+            }
             if (!ProfileClickHandler.tryAcquireDialog()) return;
             SwingUtilities.invokeLater(() -> {
                 try {
@@ -296,6 +318,24 @@ public class PartyClickHandler {
 
     private static void openRecruitDialog(PartyManager party, PlayerProfile profile,
                                           StageManager stage, GachaService gacha, JPanel canvas) {
+        if (TerminalDialogs.isActive()) {
+            if (profile.getCredits() < GachaService.RECRUIT_CREDIT_COST) {
+                TerminalDialogs.showMessage("Credits tidak cukup. Butuh " + GachaService.RECRUIT_CREDIT_COST + ".");
+                return;
+            }
+            String name = TerminalDialogs.readLine("Nickname hero (kosong = default)", "");
+            if (name == null) return;
+            String role = TerminalDialogs.readLine("Role: Attacker / Defender / Healer / Support", "Attacker");
+            if (role == null || !profile.spendCredits(GachaService.RECRUIT_CREDIT_COST)) return;
+            Hero created = gacha.recruitMercenary(name, normalizeRole(role));
+            profile.addHero(created);
+            party.addHeroToParty(created);
+            party.invalidateInventoryCache();
+            PartyScreen.selectedHero = created;
+            PartyScreen.postNotice("Recruited: " + created.getName() + " [" + created.getRarity() + " " + created.getRole() + "]!");
+            SaveManager.saveGame(profile, party, stage, gacha);
+            return;
+        }
         if (!ProfileClickHandler.tryAcquireDialog()) return;
         SwingUtilities.invokeLater(() -> {
             try {
@@ -336,6 +376,14 @@ public class PartyClickHandler {
                 ProfileClickHandler.releaseDialog(canvas);
             }
         });
+    }
+
+    private static String normalizeRole(String role) {
+        String value = role == null ? "" : role.trim().toLowerCase();
+        if (value.startsWith("d")) return "Defender";
+        if (value.startsWith("h")) return "Healer";
+        if (value.startsWith("s")) return "Support";
+        return "Attacker";
     }
 
     private static boolean isInRect(Point p, int x, int y, int w, int h) {
